@@ -17,7 +17,7 @@ public class RealRelayBoardFactory : IRelayBoardFactory
     }
 
     /// <inheritdoc />
-    public IRelayBoard CreateBoard(string boardId, RelayBoardType boardType)
+    public IRelayBoard CreateBoard(string boardId, RelayBoardType boardType, GpioSettings? gpio = null)
     {
         _logger.LogDebug("Creating {BoardType} relay board for '{BoardId}'", boardType, boardId);
 
@@ -28,6 +28,7 @@ public class RealRelayBoardFactory : IRelayBoardFactory
             RelayBoardType.Modbus => CreateModbusBoard(boardId),
             RelayBoardType.Lcus => CreateLcusBoard(boardId),
             RelayBoardType.Virtual => new VirtualRelayBoard(_loggerFactory.CreateLogger<VirtualRelayBoard>(), boardId),
+            RelayBoardType.Gpio => new GpioRelayBoard(boardId, gpio, GpioOutputs.Create),
             _ => throw new ArgumentException($"Unsupported board type: {boardType}", nameof(boardType))
         };
     }
@@ -66,6 +67,7 @@ public class RealRelayBoardFactory : IRelayBoardFactory
             RelayBoardType.Modbus => true, // Serial ports are always available via System.IO.Ports
             RelayBoardType.Lcus => true, // Serial ports are always available via System.IO.Ports
             RelayBoardType.Virtual => true, // software board, always available
+            RelayBoardType.Gpio => true,
             RelayBoardType.Mock => false, // Real factory doesn't create mock boards
             _ => false
         };

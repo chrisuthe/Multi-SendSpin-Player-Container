@@ -54,7 +54,9 @@ public enum RelayBoardType
     /// <summary>Software-only virtual board; power state is published over MQTT for HA to mirror onto a smart outlet.</summary>
     Virtual,
     /// <summary>Mock board for testing.</summary>
-    Mock
+    Mock,
+    /// <summary>Local Raspberry Pi header outputs.</summary>
+    Gpio
 }
 
 /// <summary>
@@ -172,6 +174,9 @@ public class TriggerConfiguration
 /// </summary>
 public class TriggerBoardConfiguration
 {
+    /// <summary>Local GPIO wiring, in channel order.</summary>
+    public GpioSettings? Gpio { get; set; }
+
     /// <summary>
     /// Unique identifier for this board.
     /// For FTDI: FTDISN:encoded-serial, FTDI:path-hash or legacy raw serial.
@@ -220,6 +225,24 @@ public class TriggerBoardConfiguration
     /// Configuration for each trigger channel on this board.
     /// </summary>
     public List<TriggerConfiguration> Triggers { get; set; } = new();
+}
+
+/// <summary>Raspberry Pi header line offsets and shared relay polarity.</summary>
+public sealed class GpioSettings
+{
+    public int[] Lines { get; set; } = [];
+    public bool? ActiveLow { get; set; }
+
+    internal static string? Validate(GpioSettings? settings)
+    {
+        if (settings?.Lines is not { Length: >= 1 and <= 16 } lines)
+            return "Enter 1 to 16 GPIO lines, one per channel.";
+        if (lines.Any(line => line is < 0 or > 27))
+            return "GPIO lines must be Raspberry Pi header offsets from 0 to 27.";
+        if (lines.Distinct().Count() != lines.Length)
+            return "Duplicate GPIO lines are not allowed.";
+        return settings.ActiveLow == null ? "Choose active high or active low for the GPIO board." : null;
+    }
 }
 
 /// <summary>
@@ -340,7 +363,8 @@ public record TriggerBoardResponse(
     int CurrentRelayStates,
     RelayStartupBehavior StartupBehavior,
     RelayStartupBehavior ShutdownBehavior,
-    string? SerialNumber = null
+    string? SerialNumber = null,
+    GpioSettings? Gpio = null
 );
 
 /// <summary>
@@ -369,6 +393,9 @@ public class TriggerFeatureEnableRequest
 /// </summary>
 public class AddBoardRequest
 {
+    /// <summary>Required for local GPIO boards.</summary>
+    public GpioSettings? Gpio { get; set; }
+
     /// <summary>
     /// Board identifier.
     /// For FTDI: FTDISN:encoded-serial, FTDI:path-hash or legacy raw serial.

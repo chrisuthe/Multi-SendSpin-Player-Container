@@ -5074,6 +5074,7 @@ function renderTriggers() {
         const boardTypeLabel = board.boardType === 'Ftdi' ? 'FTDI'
             : board.boardType === 'UsbHid' ? 'HID'
             : board.boardType === 'Virtual' ? 'Virtual'
+            : board.boardType === 'Gpio' ? 'Local GPIO'
             : board.boardType;
         const boardTypeBadgeClass = board.boardType === 'Ftdi' ? 'bg-primary'
             : board.boardType === 'Virtual' ? 'bg-purple text-white'
@@ -5144,6 +5145,7 @@ function renderTriggers() {
                             </span>
                         </div>
                         ${board.errorMessage ? `<div class="alert alert-warning small mb-2"><i class="fas fa-exclamation-triangle me-1"></i>${escapeHtml(board.errorMessage)}</div>` : ''}
+                        ${board.gpio?.lines ? `<div class="small mb-2">GPIO lines in channel order: ${escapeHtml(board.gpio.lines.join(', '))} (active ${board.gpio.activeLow ? 'low' : 'high'}). Outputs start OFF even with No Change.</div>` : ''}
                         ${isVirtualBoard ? '<div class="alert alert-info small mb-2 py-1 px-2"><i class="fas fa-wifi me-1"></i>Virtual board — relay state is published via MQTT. MQTT must be enabled and connected for Home Assistant to mirror amp power.</div>' : ''}
                         <div class="table-responsive">
                         <table class="table table-sm table-hover mb-0">
@@ -5347,6 +5349,47 @@ async function addBoard() {
     }
 }
 
+let addGpioBoardModal = null;
+
+function showAddGpioBoardDialog() {
+    const modal = document.getElementById('addGpioBoardModal');
+    addGpioBoardModal ??= new bootstrap.Modal(modal);
+    modal.querySelector('form').reset();
+    document.getElementById('gpioError').textContent = '';
+    addGpioBoardModal.show();
+}
+
+async function addGpioBoard() {
+    const error = document.getElementById('gpioError');
+    const fields = document.getElementById('gpioLines').value.split(',').map(s => s.trim());
+    const lines = fields.map(Number);
+    if (fields.length > 16 || fields.some(s => !/^\d+$/.test(s) || Number(s) > 27)) {
+        error.textContent = 'Enter 1 to 16 comma-separated GPIO numbers from 0 to 27.';
+        return;
+    }
+    if (new Set(lines).size !== lines.length) {
+        error.textContent = 'Duplicate GPIO lines are not allowed.';
+        return;
+    }
+    const displayName = document.getElementById('gpioName').value.trim() || null;
+    const activeLow = document.getElementById('gpioPolarity').value === 'low';
+    try {
+        const response = await fetch('./api/triggers/boards', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ boardType: 'Gpio', displayName, gpio: { lines, activeLow } })
+        });
+        const board = await response.json();
+        if (!response.ok) throw new Error(board.message || 'Failed to add GPIO board');
+        addGpioBoardModal.hide();
+        await loadTriggers();
+        if (board.errorMessage) showAlert(board.errorMessage, 'warning');
+        else showAlert('Local GPIO board added', 'success');
+    } catch (e) {
+        error.textContent = e.message;
+    }
+}
+
 // Show add virtual board dialog
 let addVirtualBoardModal = null;
 
@@ -5444,8 +5487,8 @@ async function editBoard(boardId) {
 
     // Check if this device has auto-detected channel count (only relevant for non-FTDI)
     // Look up the device in the detected devices list
-    let channelCountDetected = false;
-    if (!isFtdi && ftdiDevicesData?.devices) {
+    let channelCountDetected = board.boardType === 'Gpio';
+    if (!channelCountDetected && !isFtdi && ftdiDevicesData?.devices) {
         const device = ftdiDevicesData.devices.find(d => {
             // Match by board ID (could be serial-based or path-based)
             const deviceBoardId = d.boardId ||
@@ -5486,7 +5529,7 @@ async function editBoard(boardId) {
     } else {
         // For HID and other boards, show channel count selector
         ftdiModelGroup.classList.add('d-none');
-        channelCountGroup.classList.remove('d-none');
+        channelCountGroup.classList.toggle('d-none', board.boardType === 'Gpio');
         channelCountSelect.value = String(board.channelCount);
         // Disable channel count if auto-detected
         channelCountSelect.disabled = channelCountDetected;

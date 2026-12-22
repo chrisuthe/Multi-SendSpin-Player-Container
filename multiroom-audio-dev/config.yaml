@@ -17,6 +17,7 @@ host_network: true
 udev: true
 uart: true
 usb: true
+gpio: true
 # Explicit device mapping for audio access
 devices:
   - "/dev/snd:/dev/snd"

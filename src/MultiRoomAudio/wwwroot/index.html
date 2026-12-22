@@ -577,6 +577,9 @@
                         <button class="btn btn-outline-secondary btn-sm" onclick="showAddVirtualBoardDialog()">
                             <i class="fas fa-plus me-1"></i> Add Virtual Board
                         </button>
+                        <button class="btn btn-outline-secondary btn-sm" onclick="showAddGpioBoardDialog()">
+                            <i class="fas fa-plus me-1"></i> Add Local GPIO
+                        </button>
                         <span id="triggersTotalChannels" class="ms-2 text-muted small"></span>
                     </div>
 
@@ -652,6 +655,36 @@
                     <button type="button" class="btn btn-primary" onclick="addBoard()">Add Board</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="addGpioBoardModal" tabindex="-1">
+        <div class="modal-dialog">
+            <form class="modal-content" onsubmit="event.preventDefault(); addGpioBoard()">
+                <div class="modal-header">
+                    <h5 class="modal-title">Add Local GPIO</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small">Use a 3.3 V compatible relay interface on the Raspberry Pi header. Docker: pass the header device with <code>--device /dev/gpiochipN</code>. The add-on requests GPIO access automatically with protection enabled.</p>
+                    <label class="form-label" for="gpioName">Display Name (optional)</label>
+                    <input class="form-control mb-3" id="gpioName" maxlength="100">
+                    <label class="form-label" for="gpioLines">GPIO lines in channel order</label>
+                    <input class="form-control" id="gpioLines" placeholder="17, 27, 22" required>
+                    <div class="form-text mb-3">Enter 1–16 distinct BCM numbers (0–27), not physical pin numbers. Use only free lines.</div>
+                    <label class="form-label" for="gpioPolarity">Active state for all channels</label>
+                    <select class="form-select" id="gpioPolarity" required>
+                        <option value="">Check your relay module and select…</option>
+                        <option value="high">High (ON at 3.3 V)</option>
+                        <option value="low">Low (ON at 0 V)</option>
+                    </select>
+                    <div id="gpioError" class="text-danger mt-2" role="alert"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Add Board</button>
+                </div>
+            </form>
         </div>
     </div>
 
