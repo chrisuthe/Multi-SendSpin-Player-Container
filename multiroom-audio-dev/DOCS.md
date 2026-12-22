@@ -1,19 +1,17 @@
 # Multi-Room Audio (Dev)
 
 <!-- VERSION_INFO_START -->
-## Development Build: sha-0dea67d
+## Development Build: sha-6225d11
 
 **Current Dev Build Changes** (recent)
 
-- Test suite audit: remove dead E2E tests, run CI on dev, cover relay protocols (#292)
-- fix: persist an output delay set over MQTT (#291)
-- fix: align player output delay with the spec's 0-5000 range (#290)
-- chore: upgrade SendSpin.SDK 9.2.0 -> 9.3.0 (#289)
-- Advertise real DAC sample rates and bit depths to Music Assistant (#288)1
-- Suspend and resume hardware sinks so silent cards recover (#281) (#287)
-- Fix default.pa import losing sink descriptions with spaces (#286)
-- Standardize remap sink naming and disambiguate duplicate sound cards (#283)
-- chore: upgrade SendSpin.SDK 9.1.0 -> 9.2.0
+- fix: stop the HAOS add-on claiming port 8096 (#312)
+- feat: identify FTDI relay boards by serial number (#314)
+- fix: keep trigger off-delay values readable (#311)
+- fix: keep mono remap sinks on their selected channels (#310)
+- chore: move to .NET 11 and update dependencies (#313)
+- fix: let the audio pipeline own player volume (#309)
+- ci: point Dependabot version updates at dev (#294)
 
 > WARNING: This is a development build. For stable releases, use the stable add-on.
 <!-- VERSION_INFO_END -->
