@@ -186,7 +186,12 @@ Each relay channel can be assigned to a custom sink (audio device):
 1. Expand the board configuration
 2. For each channel, select the sink that should trigger it
 3. Set an optional **Zone Name** (e.g., "Living Room Amp")
-4. Configure **Off Delay** (seconds to wait before turning relay off)
+4. Set **On Delay** (0–3600 seconds, fractions allowed). The default of 0 turns the relay on immediately.
+5. Set **Off Delay** (whole seconds to wait after the last player stops).
+
+To avoid amplifier pops, assign the same sinks to two channels. Set the amplifier power relay to **0 s** on-delay and the speaker relay to **1.5 s**. The first player powers the amplifier immediately. The speakers connect only if playback continues for 1.5 seconds.
+
+Stopping all playback cancels a pending turn-on. Resuming during the off-delay keeps the relay on without another wait. Override and test buttons act immediately. The channel API uses `onDelaySeconds` (for example, `1.5`); `triggers.yaml` stores `on_delay_seconds`.
 
 ### Startup/Shutdown Behavior
 

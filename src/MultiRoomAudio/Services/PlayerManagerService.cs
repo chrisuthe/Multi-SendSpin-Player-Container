@@ -2466,6 +2466,9 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
     /// </summary>
     private void StartDeviceLossGracePeriod(string name, PlayerContext context, string source)
     {
+        // A short on-delay can expire before the device-loss grace period ends.
+        _triggerService.OnPlayerStopped(name, context.Config.DeviceId, pendingOnly: true);
+
         // Cancel any existing grace period for this player (debounce multiple errors)
         if (_deviceLossGracePeriods.TryRemove(name, out var existingCts))
         {
@@ -2585,6 +2588,9 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         // Use SwitchDeviceAsync to switch to the SAME device
         // This recreates the PA stream without disconnecting from MA
         await context.Pipeline.SwitchDeviceAsync(deviceId, CancellationToken.None);
+
+        if (context.State is Models.PlayerState.Playing or Models.PlayerState.Buffering)
+            _triggerService.OnPlayerStarted(name, deviceId);
 
         context.ErrorMessage = null;
         _logger.LogInformation("Player '{Name}' stream recovered successfully, MA connection preserved", name);

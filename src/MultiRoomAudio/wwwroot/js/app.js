@@ -5010,12 +5010,24 @@ function renderTriggers() {
                         </div>
                     </td>
                     <td>
-                        <div class="input-group input-group-sm" style="min-width: 7rem;">
+                        <div class="input-group input-group-sm" style="min-width: 9rem;">
+                            <input type="number" class="form-control" aria-label="On delay in seconds"
+                                   id="trigger-on-delay-${boardIdSafe}-${trigger.channel}"
+                                   value="${trigger.onDelaySeconds ?? 0}"
+                                   min="0" max="3600" step="0.1"
+                                   onchange="saveTriggerSinks('${boardId}', ${trigger.channel})"
+                                   ${controlsDisabled ? 'disabled' : ''}>
+                            <span class="input-group-text">s</span>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="input-group input-group-sm" style="min-width: 8rem;">
                             <input type="number" class="form-control"
+                                   aria-label="Off delay in seconds"
                                    id="trigger-delay-${boardIdSafe}-${trigger.channel}"
                                    value="${trigger.offDelaySeconds}"
                                    min="0" max="3600" step="1"
-                                   onchange="updateTriggerDelay('${boardId}', ${trigger.channel}, this.value)"
+                                   onchange="saveTriggerSinks('${boardId}', ${trigger.channel})"
                                    ${controlsDisabled ? 'disabled' : ''}>
                             <span class="input-group-text">s</span>
                         </div>
@@ -5123,11 +5135,13 @@ function renderTriggers() {
                         </div>
                         ${board.errorMessage ? `<div class="alert alert-warning small mb-2"><i class="fas fa-exclamation-triangle me-1"></i>${escapeHtml(board.errorMessage)}</div>` : ''}
                         ${isVirtualBoard ? '<div class="alert alert-info small mb-2 py-1 px-2"><i class="fas fa-wifi me-1"></i>Virtual board — relay state is published via MQTT. MQTT must be enabled and connected for Home Assistant to mirror amp power.</div>' : ''}
+                        <div class="table-responsive">
                         <table class="table table-sm table-hover mb-0">
                             <thead>
                                 <tr>
                                     <th>Channel</th>
                                     <th>Sink</th>
+                                    <th>On Delay</th>
                                     <th>Off Delay</th>
                                     <th>Override</th>
                                     <th class="text-end trigger-action-header"><span class="trigger-action-col">On</span><span class="trigger-action-col">Off</span></th>
@@ -5137,6 +5151,7 @@ function renderTriggers() {
                                 ${channelsHtml}
                             </tbody>
                         </table>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -5687,13 +5702,19 @@ function coerceOffDelay(rawValue, fallback) {
     return Number.isFinite(fallback) ? fallback : 60;
 }
 
-// Persist the channel's full sink list (+ current delay) and re-render its chips.
+// Persist the channel's full sink list and both delays together.
 async function saveTriggerSinks(boardId, channel) {
     const boardIdSafe = boardId.replace(/[^a-zA-Z0-9]/g, '_');
     const t = getTrigger(boardId, channel);
     const names = t ? (t.customSinkNames || []) : [];
     const delayInput = document.getElementById(`trigger-delay-${boardIdSafe}-${channel}`);
     const delay = coerceOffDelay(delayInput ? delayInput.value : null, t ? t.offDelaySeconds : 60);
+    const onInput = document.getElementById(`trigger-on-delay-${boardIdSafe}-${channel}`);
+    const onDelaySeconds = Number.isFinite(onInput?.valueAsNumber)
+        ? Math.min(3600, Math.max(0, onInput.valueAsNumber))
+        : (t?.onDelaySeconds ?? 0);
+    if (onInput) onInput.value = onDelaySeconds;
+    if (delayInput) delayInput.value = delay;
     // Round-trip the zone name (set via API/MQTT, no UI field) so this save doesn't drop it.
     const zoneName = t ? (t.zoneName ?? null) : null;
 
@@ -5704,13 +5725,16 @@ async function saveTriggerSinks(boardId, channel) {
         const response = await fetch(url, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ channel, customSinkNames: names, offDelaySeconds: delay, zoneName })
+            body: JSON.stringify({ channel, customSinkNames: names, onDelaySeconds, offDelaySeconds: delay, zoneName })
         });
         if (!response.ok) {
             const error = await response.json();
             throw new Error(error.message || 'Failed to update trigger');
         }
-        if (t) t.offDelaySeconds = delay;
+        if (t) {
+            t.onDelaySeconds = onDelaySeconds;
+            t.offDelaySeconds = delay;
+        }
         const container = document.getElementById(`trigger-sink-${boardIdSafe}-${channel}`);
         if (container) {
             container.innerHTML = renderSinkChips(boardId, channel, names, triggerSinksList, false);
@@ -5718,37 +5742,6 @@ async function saveTriggerSinks(boardId, channel) {
         showAlert('Trigger updated', 'success', 2000);
     } catch (error) {
         console.error('Error updating trigger:', error);
-        showAlert(`Failed to update trigger: ${error.message}`, 'danger');
-    }
-}
-
-// Update trigger off delay (multi-board)
-async function updateTriggerDelay(boardId, channel, delay) {
-    const t = getTrigger(boardId, channel);
-    const names = t ? (t.customSinkNames || []) : [];
-    const offDelaySeconds = coerceOffDelay(delay, t ? t.offDelaySeconds : 60);
-    // Round-trip the zone name (set via API/MQTT, no UI field) so this save doesn't drop it.
-    const zoneName = t ? (t.zoneName ?? null) : null;
-
-    try {
-        const url = boardId.includes('/')
-            ? `./api/triggers/boards/channel?boardId=${encodeURIComponent(boardId)}&channel=${channel}`
-            : `./api/triggers/boards/${encodeURIComponent(boardId)}/${channel}`;
-        const response = await fetch(url, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ channel, customSinkNames: names, offDelaySeconds, zoneName })
-        });
-
-        if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.message || 'Failed to update trigger');
-        }
-
-        if (t) t.offDelaySeconds = offDelaySeconds;
-        showAlert('Delay updated', 'success', 2000);
-    } catch (error) {
-        console.error('Error updating trigger delay:', error);
         showAlert(`Failed to update trigger: ${error.message}`, 'danger');
     }
 }

@@ -115,7 +115,7 @@ public static class ValidChannelCounts
 
 /// <summary>
 /// Configuration for a single trigger channel (1-16).
-/// Maps a relay to a custom sink with configurable off-delay.
+/// Maps a relay to a custom sink with configurable on and off delays.
 /// </summary>
 public class TriggerConfiguration
 {
@@ -155,6 +155,10 @@ public class TriggerConfiguration
     /// </summary>
     [Range(0, 3600)]
     public int OffDelaySeconds { get; set; } = 60;
+
+    /// <summary>Seconds of continuous playback before activation. Zero activates immediately.</summary>
+    [Range(0.0, 3600.0)]
+    public double OnDelaySeconds { get; set; }
 
     /// <summary>
     /// Optional friendly name for this trigger/zone.
@@ -315,7 +319,8 @@ public record TriggerResponse(
     bool IsActive,
     DateTime? LastActivated,
     DateTime? ScheduledOffTime,
-    bool IsOverridden = false
+    bool IsOverridden = false,
+    double OnDelaySeconds = 0
 );
 
 /// <summary>
@@ -456,6 +461,10 @@ public class TriggerConfigureRequest
     /// </summary>
     [Range(0, 3600, ErrorMessage = "Off delay must be between 0 and 3600 seconds.")]
     public int OffDelaySeconds { get; set; } = 60;
+
+    /// <summary>Fractional seconds before activation. Omit to preserve the stored delay.</summary>
+    [Range(0.0, 3600.0)]
+    public double? OnDelaySeconds { get; set; }
 
     /// <summary>
     /// Optional friendly name for this zone. Omit (or send null) to leave the current
