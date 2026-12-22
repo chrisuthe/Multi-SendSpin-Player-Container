@@ -2,6 +2,8 @@
 
 # Runtime data
 config/players.yaml
+config/line-ins.yaml
+**/config/sendspin/
 logs/*.log
 logs/supervisord.log
 logs/web-*.log

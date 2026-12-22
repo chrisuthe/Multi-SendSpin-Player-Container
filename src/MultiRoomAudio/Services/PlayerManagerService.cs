@@ -964,22 +964,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         var audioFormats = BuildAdvertisedFormats(request.Name, request.AdvertisedFormat, deviceCapabilities);
 
         // Create capabilities with player role
-        var clientCapabilities = new ClientCapabilities
-        {
-            UnpairedAccessEnabled = true,
-            ClientName = request.Name,
-            Roles = new List<string> { "controller@v1", "player@v1", "metadata@v1" },
-            AudioFormats = audioFormats,
-
-            AudioBufferCapacityMs = _localBufferCapacityMs,
-            InitialVolume = request.Volume,
-            InitialMuted = false, // Players start unmuted
-
-            // Device metadata for Music Assistant display
-            Manufacturer = "MultiRoom-Audio",
-            ProductName = _versionService.ModelString,        // "v1.2.3 (abc123f)"
-            SoftwareVersion = _versionService.SoftwareVersion // "1.2.3"
-        };
+        var clientCapabilities = PlaybackCapabilities(request, audioFormats, _localBufferCapacityMs, _versionService);
 
         // Create clock synchronizer with player-prefixed logger for debugging
         var clockSync = new KalmanClockSynchronizer(
@@ -1033,6 +1018,22 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             client,
             deviceCapabilities);
     }
+
+    // MA only auto-approves guest playback when no advertised role requires pairing.
+    internal static ClientCapabilities PlaybackCapabilities(PlayerCreateRequest request,
+        List<AudioFormat> formats, int capacityMs, VersionService version) => new()
+        {
+            UnpairedAccessEnabled = true,
+            ClientName = request.Name,
+            Roles = ["controller@v1", "player@v1", "metadata@v1"],
+            AudioFormats = formats,
+            AudioBufferCapacityMs = capacityMs,
+            InitialVolume = request.Volume,
+            InitialMuted = false,
+            Manufacturer = "MultiRoom-Audio",
+            ProductName = version.ModelString,
+            SoftwareVersion = version.SoftwareVersion
+        };
 
     /// <summary>
     /// Cleans up an unregistered context without touching the existing player.
@@ -2024,7 +2025,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
     /// Uses caching and locking to avoid race conditions when multiple players
     /// are created simultaneously.
     /// </summary>
-    private async Task<Uri> GetOrDiscoverServerAsync(CancellationToken ct)
+    internal async Task<Uri> GetOrDiscoverServerAsync(CancellationToken ct)
     {
         // Quick check without lock
         if (_cachedServerUri != null && DateTime.UtcNow < _cachedServerUriExpiry)

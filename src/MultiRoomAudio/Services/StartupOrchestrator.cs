@@ -77,6 +77,7 @@ public class StartupOrchestrator : BackgroundService
 
             // Phase 5: Autostart configured players
             await RunPhaseAsync("players", () => _playerManager.AutostartPlayersAsync(stoppingToken), stoppingToken);
+            await RunPhaseAsync("lineins", () => _services.GetRequiredService<LineInService>().InitializeAsync(), stoppingToken);
 
             // Phase 6: Initialize 12V trigger relay boards
             await RunPhaseAsync("triggers", () => _triggers.InitializeAsync(stoppingToken), stoppingToken);

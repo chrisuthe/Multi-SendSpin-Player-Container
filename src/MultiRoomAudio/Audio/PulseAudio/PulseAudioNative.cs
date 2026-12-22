@@ -18,6 +18,27 @@ internal static class PulseAudioNative
     private const string LibPulseSimple = "libpulse-simple.so.0";
     private const string LibPulse = "libpulse.so.0";
 
+    [DllImport(LibPulse, EntryPoint = "pa_mainloop_new")]
+    internal static extern IntPtr MainloopNew();
+
+    [DllImport(LibPulse, EntryPoint = "pa_mainloop_get_api")]
+    internal static extern IntPtr MainloopGetApi(IntPtr loop);
+
+    [DllImport(LibPulse, EntryPoint = "pa_mainloop_iterate")]
+    internal static extern int MainloopIterate(IntPtr loop, int block, IntPtr retval);
+
+    [DllImport(LibPulse, EntryPoint = "pa_mainloop_free")]
+    internal static extern void MainloopFree(IntPtr loop);
+
+    [DllImport(LibPulse, EntryPoint = "pa_stream_connect_record")]
+    internal static extern int StreamConnectRecord(IntPtr stream, string device, ref BufferAttr attr, StreamFlags flags);
+
+    [DllImport(LibPulse, EntryPoint = "pa_stream_peek")]
+    internal static extern int StreamPeek(IntPtr stream, out IntPtr data, out nuint length);
+
+    [DllImport(LibPulse, EntryPoint = "pa_stream_drop")]
+    internal static extern int StreamDrop(IntPtr stream);
+
     /// <summary>
     /// Sample format for audio data.
     /// </summary>

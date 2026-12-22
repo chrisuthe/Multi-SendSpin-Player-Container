@@ -31,6 +31,7 @@ public class StartupProgressService
             new("sinkreset", "Resetting audio sinks"),
             new("devices", "Detecting audio devices"),
             new("players", "Starting audio players"),
+            new("lineins", "Starting line-in sources"),
             new("triggers", "Initializing 12V triggers"),
             new("hidbuttons", "Initializing HID buttons"),
             new("mqtt", "Connecting MQTT bridge")
