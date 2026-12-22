@@ -59,7 +59,7 @@ if (logLevel > LogLevel.Debug)
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
+    c.SwaggerDoc("v1", new Microsoft.OpenApi.OpenApiInfo
     {
         Title = "Multi-Room Audio Controller API",
         Version = "v2",
@@ -256,7 +256,7 @@ app.UseSwagger(c =>
         if (!string.IsNullOrEmpty(ingressPath))
         {
             // Use the ingress path as the server base URL
-            swaggerDoc.Servers = new List<Microsoft.OpenApi.Models.OpenApiServer>
+            swaggerDoc.Servers = new List<Microsoft.OpenApi.OpenApiServer>
             {
                 new() { Url = ingressPath }
             };
@@ -264,7 +264,7 @@ app.UseSwagger(c =>
         else
         {
             // For direct access, use relative URL (empty = same origin)
-            swaggerDoc.Servers = new List<Microsoft.OpenApi.Models.OpenApiServer>
+            swaggerDoc.Servers = new List<Microsoft.OpenApi.OpenApiServer>
             {
                 new() { Url = "/" }
             };
@@ -302,8 +302,7 @@ app.MapMqttEndpoints();
 // Startup progress endpoint (for web UI to show initialization status)
 app.MapGet("/api/startup", (StartupProgressService startup) => Results.Ok(startup.GetProgress()))
     .WithTags("Health")
-    .WithName("StartupProgress")
-    .WithOpenApi();
+    .WithName("StartupProgress");
 
 // Root endpoint redirects to index.html or shows API info
 app.MapGet("/api", () => Results.Ok(new

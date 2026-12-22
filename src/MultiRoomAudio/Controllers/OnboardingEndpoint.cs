@@ -29,8 +29,7 @@ public static class OnboardingEndpoint
     public static void MapOnboardingEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/onboarding")
-            .WithTags("Onboarding")
-            .WithOpenApi();
+            .WithTags("Onboarding");
 
         // GET /api/onboarding/status - Get onboarding status
         group.MapGet("/status", (OnboardingService onboarding) =>
@@ -176,8 +175,7 @@ public static class OnboardingEndpoint
         })
         .WithTags("Devices", "Onboarding")
         .WithName("PlayTestTone")
-        .WithDescription("Play a test tone through a specific audio device for identification")
-        .WithOpenApi();
+        .WithDescription("Play a test tone through a specific audio device for identification");
 
         // POST /api/onboarding/create-players - Batch create players
         app.MapPost("/api/onboarding/create-players", async (
@@ -213,8 +211,7 @@ public static class OnboardingEndpoint
         })
         .WithTags("Onboarding")
         .WithName("BatchCreatePlayers")
-        .WithDescription("Create multiple players at once during onboarding")
-        .WithOpenApi();
+        .WithDescription("Create multiple players at once during onboarding");
     }
 }
 

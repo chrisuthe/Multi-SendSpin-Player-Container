@@ -30,8 +30,7 @@ public static class CardsEndpoint
     public static void MapCardsEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/cards")
-            .WithTags("Cards")
-            .WithOpenApi();
+            .WithTags("Cards");
 
         // GET /api/cards - List all sound cards with their profiles
         group.MapGet("/", (CardProfileService service, ILoggerFactory loggerFactory) =>

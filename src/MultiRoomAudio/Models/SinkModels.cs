@@ -249,6 +249,11 @@ public class CustomSinkConfiguration
     public bool Remix { get; set; } = false;
 
     /// <summary>
+    /// Distinguishes intentional API/import remixing from the old mono UI default.
+    /// </summary>
+    public bool? RemixExplicit { get; set; }
+
+    /// <summary>
     /// Persisted volume level (0-100). Null means use PulseAudio default (100%).
     /// Applied automatically after the sink is loaded.
     /// </summary>

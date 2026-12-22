@@ -3179,7 +3179,7 @@ async function createRemapSink() {
         }
 
         // Create the sink (new or recreated with updates)
-        // remix: true for mono (downmix stereo L+R to mono), false for stereo (1:1 mapping)
+        // PulseAudio downmixes at the mono sink. Keep routing to the master one-to-one.
         const response = await fetch('./api/sinks/remap', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -3189,7 +3189,7 @@ async function createRemapSink() {
                 masterSink,
                 channels,
                 channelMappings,
-                remix: isMono
+                remix: false
             })
         });
 
@@ -5010,7 +5010,7 @@ function renderTriggers() {
                         </div>
                     </td>
                     <td>
-                        <div class="input-group input-group-sm">
+                        <div class="input-group input-group-sm" style="min-width: 7rem;">
                             <input type="number" class="form-control"
                                    id="trigger-delay-${boardIdSafe}-${trigger.channel}"
                                    value="${trigger.offDelaySeconds}"
@@ -5079,6 +5079,7 @@ function renderTriggers() {
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <div class="small text-muted">
                                 <i class="fas fa-fingerprint me-1"></i> ID: ${boardId}
+                                ${board.boardType === 'Ftdi' && board.serialNumber ? ` (SN: ${escapeHtml(board.serialNumber)})` : ''}
                                 ${board.usbPath ? `<span class="ms-2"><i class="fas fa-usb me-1"></i> Port: ${escapeHtml(board.usbPath)}</span>` : ''}
                             </div>
                             <div>

@@ -48,7 +48,7 @@ public class MockRelayDeviceEnumerator : IRelayDeviceEnumerator
             .ToList();
 
         _logger.LogDebug("Returning {Count} mock FTDI devices", ftdiBoards.Count);
-        return ftdiBoards;
+        return FtdiDeviceInfo.ResolveIdentities(ftdiBoards);
     }
 
     /// <inheritdoc />

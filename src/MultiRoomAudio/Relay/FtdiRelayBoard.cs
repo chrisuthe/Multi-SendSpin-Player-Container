@@ -190,48 +190,19 @@ public sealed class FtdiRelayBoard : IRelayBoard
                 return devices;
 
             IntPtr current = devList;
-            int deviceIndex = 0;
             for (int i = 0; i < count && current != IntPtr.Zero; i++)
             {
                 var node = Marshal.PtrToStructure<LibFtdi.ftdi_device_list>(current);
 
-                // Try to get device info
-                var manufacturer = new byte[256];
-                var description = new byte[256];
-                var serial = new byte[256];
-
-                int result = LibFtdi.ftdi_usb_get_strings(ctx, node.dev,
-                    manufacturer, manufacturer.Length,
-                    description, description.Length,
-                    serial, serial.Length);
-
-                string? serialStr = null;
-                string? descStr = null;
-
-                if (result >= 0)
-                {
-                    serialStr = GetNullTerminatedString(serial);
-                    descStr = GetNullTerminatedString(description);
-                }
-
-                // Filter: Only include FT245-based devices (relay boards use bitbang mode)
-                // FT232 devices are serial adapters and should be excluded
-                // FT245R = "FT245R USB FIFO" (bitbang capable, relay boards)
-                // FT232R = "FT232R USB UART" (serial only, not relay boards)
-                if (descStr != null && !descStr.Contains("FT245", StringComparison.OrdinalIgnoreCase))
-                {
-                    // Skip non-FT245 devices (likely serial adapters)
-                    current = node.next;
-                    continue;
-                }
+                var (descStr, serialStr) = ReadDeviceStrings(ctx, node.dev);
 
                 // Get stable USB path from libusb (bus-port.port.port format)
                 var usbPath = GetUsbPath(node.dev);
 
                 devices.Add(new FtdiDeviceInfo(
-                    Index: deviceIndex++,
+                    Index: i,
                     SerialNumber: serialStr,
-                    Description: descStr ?? $"FTDI Device {i}",
+                    Description: descStr,
                     IsOpen: false,
                     UsbPath: usbPath
                 ));
@@ -241,7 +212,8 @@ public sealed class FtdiRelayBoard : IRelayBoard
         }
         catch (Exception)
         {
-            // Library not available or error - return empty list
+            // A partial scan cannot establish serial uniqueness.
+            return new();
         }
         finally
         {
@@ -255,7 +227,21 @@ public sealed class FtdiRelayBoard : IRelayBoard
             }
         }
 
-        return devices;
+        // open_desc searches the entire VID/PID, including FT232 serial adapters.
+        return FtdiDeviceInfo.ResolveIdentities(devices)
+            .Where(d => d.Description == null || d.Description.Contains("FT245", StringComparison.OrdinalIgnoreCase))
+            .Select((d, index) => d with { Index = index, Description = d.Description ?? $"FTDI Device {d.Index}" })
+            .ToList();
+    }
+
+    private static (string? Description, string? Serial) ReadDeviceStrings(IntPtr context, IntPtr device)
+    {
+        var manufacturer = new byte[256];
+        var description = new byte[256];
+        var serial = new byte[256];
+        int result = LibFtdi.ftdi_usb_get_strings(context, device,
+            manufacturer, manufacturer.Length, description, description.Length, serial, serial.Length);
+        return result < 0 ? (null, null) : (GetNullTerminatedString(description), GetNullTerminatedString(serial));
     }
 
     private static string? GetNullTerminatedString(byte[] buffer)
@@ -535,6 +521,7 @@ public sealed class FtdiRelayBoard : IRelayBoard
                     return false;
                 }
 
+                var (_, serial) = ReadDeviceStrings(_context, matchingDev);
                 // Open the device by its libusb device pointer (same context used for enumeration)
                 int result = LibFtdi.ftdi_usb_open_dev(_context, matchingDev);
                 LibFtdi.ftdi_list_free(ref devList);
@@ -555,6 +542,7 @@ public sealed class FtdiRelayBoard : IRelayBoard
                     return false;
                 }
 
+                _serialNumber = serial;
                 _logger?.LogInformation("FTDI relay board opened (path hash: {Hash})", pathHash);
                 return true;
             }

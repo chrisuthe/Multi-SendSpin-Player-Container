@@ -1,6 +1,6 @@
 # Multi-Room Audio Controller Architecture
 
-This document describes the architecture of the C# ASP.NET Core 8.0 application for managing Sendspin audio players.
+This document describes the architecture of the C# ASP.NET Core 11.0 application for managing Sendspin audio players.
 
 ---
 
@@ -19,7 +19,7 @@ This document describes the architecture of the C# ASP.NET Core 8.0 application 
 
 ## Overview
 
-The Multi-Room Audio Controller is a C# ASP.NET Core 8.0 application that:
+The Multi-Room Audio Controller is a C# ASP.NET Core 11.0 application that:
 
 - Creates and manages Sendspin audio players
 - Exposes a REST API for player management
@@ -32,7 +32,7 @@ The Multi-Room Audio Controller is a C# ASP.NET Core 8.0 application that:
 
 | Decision | Rationale |
 |----------|-----------|
-| C# ASP.NET Core 8.0 | Modern, cross-platform, excellent performance |
+| C# ASP.NET Core 11.0 | Modern, cross-platform, excellent performance |
 | SendSpin.SDK | Native Sendspin protocol support with managed player lifecycle |
 | PortAudioSharp2 | Cross-platform audio output |
 | SignalR | Real-time player status without polling |
@@ -48,7 +48,7 @@ The Multi-Room Audio Controller is a C# ASP.NET Core 8.0 application that:
                                           |
                                           v
     ┌─────────────────────────────────────────────────────────────────┐
-    │                     ASP.NET Core 8.0 Host                        │
+    │                     ASP.NET Core 11.0 Host                        │
     │                        (Program.cs)                              │
     │                                                                  │
     │  ┌────────────────┐  ┌────────────────┐  ┌────────────────────┐ │
@@ -400,26 +400,24 @@ Runtime:
 
 | Component | Version | Purpose |
 |-----------|---------|---------|
-| .NET | 8.0 | Runtime framework |
-| ASP.NET Core | 8.0 | Web framework |
+| .NET | 11.0 | Runtime framework |
+| ASP.NET Core | 11.0 | Web framework |
 | Kestrel | (built-in) | HTTP server |
 
 ### NuGet Packages
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| SendSpin.SDK | 2.0.0 | Sendspin protocol |
-| PortAudioSharp2 | 1.0.2 | Audio output |
-| YamlDotNet | 16.2.1 | Configuration |
-| Microsoft.AspNetCore.SignalR | 1.1.0 | Real-time updates |
-| Swashbuckle.AspNetCore | 6.5.0 | API documentation |
+| SendSpin.SDK | 9.3.0 | Sendspin protocol |
+| System.IO.Ports | 11.0.1 | Serial relay boards |
+| HidSharp | 2.6.4 | USB HID relay boards |
+| YamlDotNet | 18.1.2 | Configuration |
+| Swashbuckle.AspNetCore | 11.0.1 | API documentation |
+| MQTTnet | 5.2.0.1603 | Home Assistant bridge |
 
 ### Deployment
 
-| Target | Base Image | Size |
-|--------|------------|------|
-| Docker | Alpine Linux | ~80MB |
-| HAOS | Alpine Linux | ~80MB |
+Docker and HAOS share the `mcr.microsoft.com/dotnet/aspnet:11.0-resolute` Ubuntu image.
 
 ---
 

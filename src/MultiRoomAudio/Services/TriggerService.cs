@@ -217,7 +217,7 @@ public class TriggerService : IAsyncDisposable
         _boardErrors.TryGetValue(boardId, out var errorMessage);
 
         var isConnected = relayBoard?.IsConnected ?? false;
-        var isPortBased = boardId.StartsWith("USB:");
+        var isPortBased = boardId.StartsWith("USB:") || boardId.StartsWith("FTDI:", StringComparison.OrdinalIgnoreCase);
 
         var triggers = new List<TriggerResponse>();
         for (int channel = 1; channel <= boardConfig.ChannelCount; channel++)
@@ -268,7 +268,8 @@ public class TriggerService : IAsyncDisposable
             Triggers: triggers,
             CurrentRelayStates: relayBoard?.CurrentState ?? 0,
             StartupBehavior: boardConfig.StartupBehavior,
-            ShutdownBehavior: boardConfig.ShutdownBehavior
+            ShutdownBehavior: boardConfig.ShutdownBehavior,
+            SerialNumber: FtdiDeviceInfo.SerialFromId(boardId) ?? relayBoard?.SerialNumber
         );
     }
 
@@ -687,7 +688,17 @@ public class TriggerService : IAsyncDisposable
     /// </summary>
     public List<FtdiDeviceInfo> GetAvailableDevices()
     {
-        return _deviceEnumerator.GetFtdiDevices();
+        var devices = _deviceEnumerator.GetFtdiDevices();
+        var configured = ConfiguredBoardIds();
+        return devices.Select(d => FtdiDeviceInfo.GetPortId(d.UsbPath) is string portId && configured.Contains(portId)
+            ? d with { IsPortBased = true }
+            : d).ToList();
+    }
+
+    private HashSet<string> ConfiguredBoardIds()
+    {
+        lock (_configLock)
+            return _config.Boards.Select(b => b.BoardId).ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -698,8 +709,19 @@ public class TriggerService : IAsyncDisposable
         // Get devices from the enumerator
         var devices = _deviceEnumerator.GetAllDevices();
 
-        // Update IsInUse flag based on which boards are currently connected
-        return devices.Select(d => d with { IsInUse = _relayBoards.ContainsKey(d.BoardId) }).ToList();
+        // The picker filters by configured ID, including when triggers are disabled.
+        var configured = ConfiguredBoardIds();
+        return devices.Select(d =>
+        {
+            if (d.BoardType == RelayBoardType.Ftdi)
+            {
+                if (FtdiDeviceInfo.GetPortId(d.UsbPath) is string portId && configured.Contains(portId))
+                    d = d with { BoardId = portId, IsPathBased = true };
+                else if (!d.IsPathBased && d.SerialNumber is string serial && !serial.Contains(':') && configured.Contains(serial))
+                    d = d with { BoardId = serial };
+            }
+            return d with { IsInUse = _relayBoards.ContainsKey(d.BoardId) };
+        }).ToList();
     }
 
     #endregion
@@ -914,6 +936,16 @@ public class TriggerService : IAsyncDisposable
                     // Legacy port-name based identification
                     connected = board.OpenBySerial(boardId);
                 }
+            }
+            else if (boardId.StartsWith(FtdiDeviceInfo.SerialPrefix, StringComparison.Ordinal))
+            {
+                // libftdi opens the first match. Never guess if the serial is now duplicated.
+                var device = _deviceEnumerator.GetFtdiDevices().FirstOrDefault(d => d.GetBoardId() == boardId);
+                if (FtdiDeviceInfo.GetPortId(device?.UsbPath) is string portId && _config.Boards.Any(b => b.BoardId == portId))
+                    device = null;
+                connected = device?.SerialNumber is string serial && board.OpenBySerial(serial);
+                if (device == null)
+                    connectionError = "FTDI serial not found or no longer unique. Check connected boards and saved ports.";
             }
             else if (boardId.StartsWith("FTDI:", StringComparison.OrdinalIgnoreCase))
             {

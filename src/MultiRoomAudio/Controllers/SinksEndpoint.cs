@@ -46,8 +46,7 @@ public static class SinksEndpoint
     public static void MapSinksEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/sinks")
-            .WithTags("Custom Sinks")
-            .WithOpenApi();
+            .WithTags("Custom Sinks");
 
         // GET /api/sinks - List all custom sinks
         group.MapGet("/", (CustomSinksService service, ILoggerFactory loggerFactory) =>
