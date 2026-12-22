@@ -155,7 +155,7 @@ internal static class PlayerStatsMapper
             IsDriftReliable: clockStatus.IsDriftReliable,
             MeasurementCount: clockStatus.MeasurementCount,
             OutputLatencyMs: player.OutputLatencyMs,
-            StaticDelayMs: (int)clockSync.StaticDelayMs,
+            StaticDelayMs: (int)clockSync.OutputDelayMs,
             TimingSource: bufferStats?.TimingSourceName ?? "unknown"
         );
     }

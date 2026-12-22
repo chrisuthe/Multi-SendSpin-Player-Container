@@ -24,10 +24,10 @@ public class DelayOffsetConventionTests
     {
         var clock = new KalmanClockSynchronizer(NullLogger<KalmanClockSynchronizer>.Instance);
 
-        clock.StaticDelayMs = 0;
+        clock.OutputDelayMs = 0;
         var baseline = clock.ServerToClientTime(ServerTime);
 
-        clock.StaticDelayMs = OutputDelay.ToStaticDelayMs(outputDelayMs);
+        clock.OutputDelayMs = OutputDelay.ToOutputDelayMs(outputDelayMs);
         return clock.ServerToClientTime(ServerTime) - baseline;
     }
 
@@ -57,8 +57,8 @@ public class DelayOffsetConventionTests
     [InlineData(0, 0.0)]
     [InlineData(200, 200.0)]
     [InlineData(5000, 5000.0)]
-    public void ToStaticDelayMs_PassesTheSpecValueThrough(int outputDelayMs, double expected)
+    public void ToOutputDelayMs_PassesTheSpecValueThrough(int outputDelayMs, double expected)
     {
-        Assert.Equal(expected, OutputDelay.ToStaticDelayMs(outputDelayMs));
+        Assert.Equal(expected, OutputDelay.ToOutputDelayMs(outputDelayMs));
     }
 }

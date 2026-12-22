@@ -162,16 +162,8 @@ public sealed class BufferedAudioSampleSource : IAudioSampleSource
             _firstReadTime = currentTime;
         }
 
-        // Read sync-corrected samples from the timed buffer.
-        // CS0618: ITimedAudioBuffer.Read still carries an [Obsolete] attribute pointing at ReadRaw +
-        // an external ISyncCorrectionProvider. That attribute is stale on the 9.x line, which froze
-        // its published surface and so could not remove it: SDK 9.3.0 rewrote this method's own docs
-        // to describe it as the complete path ("corrects end to end and needs nothing from the
-        // caller") and put the new one-shot snap tier behind it. External correction is what we just
-        // removed - it duplicated the SDK's interpolation and could not coordinate with that tier.
-#pragma warning disable CS0618
+        // Read applies both smooth correction and hard sync; never correct the result again.
         var read = _buffer.Read(buffer.AsSpan(offset, count), currentTime);
-#pragma warning restore CS0618
 
         if (read > 0)
         {

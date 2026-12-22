@@ -35,11 +35,13 @@ internal sealed class FakeTimedAudioBuffer : ITimedAudioBuffer
     public void NotifyExternalCorrection(int droppedSamples, int insertedSamples) => throw new NotSupportedException();
     public SyncCorrectionOptions SyncOptions => throw new NotSupportedException();
     public double BufferedMilliseconds => throw new NotSupportedException();
+    public double MinBufferMilliseconds { get; set; }
+    public bool IsHardSyncPending => false;
     public double TargetBufferMilliseconds { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
     public bool IsReadyForPlayback => throw new NotSupportedException();
     public long OutputLatencyMicroseconds { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
     public long CalibratedStartupLatencyMicroseconds { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-    public string TimingSourceName { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public string? TimingSourceName { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
     public long SyncErrorMicroseconds => throw new NotSupportedException();
     public double TargetPlaybackRate => throw new NotSupportedException();
 

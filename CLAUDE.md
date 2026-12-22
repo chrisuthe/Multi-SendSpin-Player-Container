@@ -27,7 +27,9 @@ Transform a single Docker host with multiple USB audio devices into a multi-room
 - **Reference Add-ons:**
   - [home-assistant/addons/vlc](https://github.com/home-assistant/addons/tree/master/vlc) - Official VLC add-on (audio player pattern)
 - **SDK Documentation:**
-  - SendSpin.SDK v9.3.0 - Sendspin protocol handling
+  - SendSpin.SDK v10.1.0 - requires Music Assistant 2.11.0 or later (aiosendspin >= 10.0.0).
+    Keep the per-player `sendspin/<identity_id>/` private, out of logs and diagnostics, and
+    separate from the name-based MQTT discovery ID. Use the SDK file stores, not ephemeral keys.
 
 ---
 
@@ -297,7 +299,7 @@ squeezelite-docker/
 ## NuGet Packages
 
 ```xml
-<PackageReference Include="SendSpin.SDK" Version="9.3.0" />
+<PackageReference Include="SendSpin.SDK" Version="10.1.0" />
 <PackageReference Include="System.IO.Ports" Version="11.0.1" />
 <PackageReference Include="HidSharp" Version="2.6.4" />
 <PackageReference Include="YamlDotNet" Version="18.1.2" />

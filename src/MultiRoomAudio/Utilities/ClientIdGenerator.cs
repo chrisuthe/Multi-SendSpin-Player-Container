@@ -6,7 +6,7 @@ namespace MultiRoomAudio.Utilities;
 
 /// <summary>
 /// Generates deterministic client IDs from player names using MD5 hashing.
-/// Provides consistent identifiers across restarts for the Sendspin SDK.
+/// Provides consistent identifiers across restarts for MQTT and Home Assistant discovery.
 /// </summary>
 /// <remarks>
 /// MD5 is used instead of SHA256 because:

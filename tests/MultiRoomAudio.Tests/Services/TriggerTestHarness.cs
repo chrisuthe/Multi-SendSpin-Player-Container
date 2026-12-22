@@ -25,14 +25,9 @@ internal static class TriggerTestHarness
 {
     private static readonly object _envLock = new();
 
-    public static TriggerService CreateMockService(IRelayDeviceEnumerator? enumerator = null, string? configPath = null)
+    internal static EnvironmentService CreateEnvironment(string tempConfig)
     {
-        // Point config at a temp dir so file I/O doesn't touch real paths or fail on Windows.
-        var tempConfig = configPath ?? Path.Combine(Path.GetTempPath(), "trigger-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempConfig);
-
-        var loggerFactory = NullLoggerFactory.Instance;
-        EnvironmentService env;
 
         // Lock so that concurrent harness calls cannot interleave their CONFIG_PATH mutation
         // with EnvironmentService construction (EnvironmentService reads CONFIG_PATH once, in
@@ -40,17 +35,26 @@ internal static class TriggerTestHarness
         lock (_envLock)
         {
             var prev = Environment.GetEnvironmentVariable("CONFIG_PATH");
+            var previousLogs = Environment.GetEnvironmentVariable("LOG_PATH");
             try
             {
                 Environment.SetEnvironmentVariable("CONFIG_PATH", tempConfig);
-                env = new EnvironmentService(NullLogger<EnvironmentService>.Instance);
+                Environment.SetEnvironmentVariable("LOG_PATH", Path.Combine(tempConfig, "logs"));
+                return new EnvironmentService(NullLogger<EnvironmentService>.Instance);
             }
             finally
             {
                 Environment.SetEnvironmentVariable("CONFIG_PATH", prev);
+                Environment.SetEnvironmentVariable("LOG_PATH", previousLogs);
             }
         }
+    }
 
+    public static TriggerService CreateMockService(IRelayDeviceEnumerator? enumerator = null, string? configPath = null)
+    {
+        var tempConfig = configPath ?? Path.Combine(Path.GetTempPath(), "trigger-test-" + Guid.NewGuid().ToString("N"));
+        var env = CreateEnvironment(tempConfig);
+        var loggerFactory = NullLoggerFactory.Instance;
         var moduleRunner = new MockPaModuleRunner(NullLogger<MockPaModuleRunner>.Instance);
         var volumeRunner = new VolumeCommandRunner(NullLogger<VolumeCommandRunner>.Instance);
         var services = new ServiceCollection().BuildServiceProvider();
