@@ -225,7 +225,7 @@ new ErrorResponse(false, "Error message")
 | `PA_SAMPLE_FORMAT` | `float32le` | PulseAudio sample format (Docker mode only) |
 | `SUPERVISOR_TOKEN` | (HAOS only) | Auto-set by Home Assistant supervisor |
 | `MOCK_HARDWARE` | `false` | Enable mock relay boards for testing without hardware |
-| `ENABLE_ADVANCED_FORMATS` | `false` | Deprecated no-op. The Advertised Format selector is always visible and always device-derived; this flag no longer gates it or `GET /api/players/formats`. |
+| `ENABLE_ADVANCED_FORMATS` | `false` | Deprecated no-op. The Audio format selector is always visible and always device-derived; this flag no longer gates it or `GET /api/players/formats`. |
 | `BUFFER_SECONDS` | `30` | Audio buffer size in seconds (5-30, step 5). Lower values reduce RAM on constrained hardware. |
 | `RESET_SINKS` | `true` | Suspend/resume hardware sinks (`module-alsa-card.c` only, skipping `SUSPENDED` ones) once, in the `sinkreset` startup phase. Works around the ALSA mmap+timer kernel regression that leaves cards silent (#281). Startup is the only trigger — a device re-opened on the bad path later needs an add-on restart. Set to `false`/`0`/`no` to disable. Surfaced as the `reset_sinks` add-on option. |
 | `USE_AUDIO_CLOCK` | `false` | Opt in to the PulseAudio DAC clock for sync timing. Default uses the SDK `MonotonicTimer` (VM-resilient, no output-prefill offset, better multi-room sync). Enable only for genuinely divergent DAC clocks. |
@@ -251,13 +251,16 @@ new ErrorResponse(false, "Error message")
 - **Every flac and pcm entry carries an explicit `bit_depth`.** The SDK maps a null depth to
   16 (`BitDepth = (f.BitDepth ?? 16)`), which is what silently truncated hi-res streams.
   Opus has no depth — the spec ignores it for that codec.
-- **Default anchor: `flac / 48000 / min(device best depth, 24) / 2ch`.** The rate stays at
-  48kHz because buffer RAM scales with it (~11.5MB per player at 48kHz, ~23MB at 96kHz,
-  ~46MB at 192kHz at `BUFFER_SECONDS=30`); depth costs LAN bandwidth but no RAM, so 24-bit
-  is safe by default. A DAC with no 48kHz mode anchors on its nearest rate.
+- **Default anchor: stereo PCM at the highest supported rate up to 192 kHz and best depth.**
+  Remaps follow their master chain to the probed hardware rates and depths, still in stereo.
+  Missing, cyclic or unprobed masters default to 48 kHz, as do combine sinks because their
+  members can differ. Never treat PulseAudio's inferred maximum as a remap hardware probe.
+  Buffer RAM scales with rate
+  (~11.5 MB per player at 48 kHz, ~23 MB at 96 kHz, ~46 MB at 192 kHz at `BUFFER_SECONDS=30`).
+  Select FLAC 48 kHz under Audio format to reduce memory and network use.
 - **Preference strings** persisted in `players.yaml`: `codec-rate` (`"flac-48000"` — depth
   resolved from the device), `codec-rate-depth` (`"pcm-96000-24"`), `"auto"` (device native
-  best), `"all"` (legacy; same as the default anchor), or null. All legacy values keep working.
+  best FLAC), `"all"` (legacy; same as the default anchor), or null. All legacy values keep working.
 - Devices whose capabilities cannot be probed fall back to a static list that still carries
   explicit bit depths.
 - Changing format triggers an automatic player restart to re-announce.

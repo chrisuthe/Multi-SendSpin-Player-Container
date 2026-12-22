@@ -1281,6 +1281,7 @@ const Wizard = {
                 <p class="text-muted">
                     Select which devices you want to create players for.
                     Players connect your audio outputs to your music server.
+                    Players default to PCM at the best detected rate up to 192 kHz (48 kHz if unknown). Click Audio format on a player to change it.
                 </p>
 
                 <div id="playerCreationList">

@@ -272,11 +272,11 @@
                             <small class="text-muted">Player always restarts when device reconnects. This controls whether playback resumes automatically.</small>
                         </div>
                         <div class="mb-3" id="advertisedFormatGroup">
-                            <label for="advertisedFormat" class="form-label">Advertised Format</label>
-                            <select class="form-select" id="advertisedFormat">
+                            <label for="advertisedFormat" class="form-label">Audio format</label>
+                            <select class="form-select" id="advertisedFormat" aria-describedby="audioFormatHelp">
                                 <option value="" disabled selected>Select a device first...</option>
                             </select>
-                            <small class="text-muted">Preferred format offered to the server, chosen from what the device supports. Player will restart when changed.</small>
+                            <small class="text-muted" id="audioFormatHelp">Higher rates use more memory and network bandwidth. For a Raspberry Pi or Wi-Fi, try FLAC 48 kHz. Changing the format restarts the player.</small>
                         </div>
                     </form>
                 </div>
