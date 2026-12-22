@@ -19,6 +19,7 @@
     <!-- Core SDK for Sendspin protocol -->
     <PackageReference Include="SendSpin.SDK" Version="10.1.0" />
     <PackageReference Include="System.IO.Ports" Version="11.0.1" />
+    <PackageReference Include="System.Device.Gpio" Version="4.3.0" />
 
     <!-- USB HID support for HID relay boards -->
     <PackageReference Include="HidSharp" Version="2.6.4" />

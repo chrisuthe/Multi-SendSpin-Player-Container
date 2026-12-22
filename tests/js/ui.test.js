@@ -6,7 +6,7 @@ const { JSDOM } = require('jsdom');
 
 const read = file => readFileSync(join(__dirname, '../../src/MultiRoomAudio/wwwroot', file), 'utf8');
 const page = new JSDOM(read('index.html')).window.document;
-const markup = ['remapSinkModal', 'wizardContent'].map(id => page.getElementById(id).outerHTML).join('');
+const markup = ['remapSinkModal', 'wizardContent', 'addGpioBoardModal'].map(id => page.getElementById(id).outerHTML).join('');
 const scripts = ['js/utils.js', 'js/wizard.js', 'js/app.js'].map(read);
 
 async function loadUI(t) {
@@ -44,6 +44,25 @@ test('line-in status survives player refresh and removes the PIN when collapsed'
     section.open = false;
     await new Promise(resolve => section.addEventListener('toggle', resolve, { once: true }));
     assert.equal(list.textContent, '');
+});
+
+test('GPIO dialog rejects duplicate and empty lines and submits ordered active-low wiring', async t => {
+    const ui = await loadUI(t);
+    ui.showAddGpioBoardDialog();
+    const lines = ui.document.getElementById('gpioLines');
+    ui.document.getElementById('gpioPolarity').value = 'low';
+    const requests = [];
+    ui.fetch = async (_, options) => {
+        requests.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({}) };
+    };
+    ui.loadTriggers = async () => {};
+    ui.showAlert = () => {};
+    for (const value of ['17,17', '17,', '28', '27,17,22']) {
+        lines.value = value;
+        await ui.addGpioBoard();
+    }
+    assert.deepEqual(requests, [{ boardType: 'Gpio', displayName: null, gpio: { lines: [27, 17, 22], activeLow: true } }]);
 });
 
 test('long slugs leave room for channels and the first free ordinal', async t => {

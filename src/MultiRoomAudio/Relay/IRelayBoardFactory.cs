@@ -15,7 +15,7 @@ public interface IRelayBoardFactory
     /// <param name="boardId">Board identifier (serial number or HID:serial format).</param>
     /// <param name="boardType">Type of relay board to create.</param>
     /// <returns>A new relay board instance (not yet connected).</returns>
-    IRelayBoard CreateBoard(string boardId, RelayBoardType boardType);
+    IRelayBoard CreateBoard(string boardId, RelayBoardType boardType, GpioSettings? gpio = null);
 
     /// <summary>
     /// Check if this factory can create a board of the given type.

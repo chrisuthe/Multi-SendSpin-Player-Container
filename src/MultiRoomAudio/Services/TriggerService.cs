@@ -280,7 +280,8 @@ public class TriggerService : IAsyncDisposable
             CurrentRelayStates: relayBoard?.CurrentState ?? 0,
             StartupBehavior: boardConfig.StartupBehavior,
             ShutdownBehavior: boardConfig.ShutdownBehavior,
-            SerialNumber: FtdiDeviceInfo.SerialFromId(boardId) ?? relayBoard?.SerialNumber
+            SerialNumber: FtdiDeviceInfo.SerialFromId(boardId) ?? relayBoard?.SerialNumber,
+            Gpio: boardConfig.Gpio
         );
     }
 
@@ -335,7 +336,8 @@ public class TriggerService : IAsyncDisposable
     /// <summary>
     /// Add a new relay board.
     /// </summary>
-    public bool AddBoard(string boardId, string? displayName, int channelCount, RelayBoardType boardType = RelayBoardType.Unknown)
+    public bool AddBoard(string boardId, string? displayName, int channelCount, RelayBoardType boardType = RelayBoardType.Unknown,
+        GpioSettings? gpio = null)
     {
         if (string.IsNullOrWhiteSpace(boardId))
             throw new ArgumentException("Board ID is required", nameof(boardId));
@@ -352,6 +354,8 @@ public class TriggerService : IAsyncDisposable
                 boardType = RelayBoardType.Modbus;
             else if (boardId.StartsWith("VIRTUAL:", StringComparison.OrdinalIgnoreCase))
                 boardType = RelayBoardType.Virtual;
+            else if (boardId.StartsWith("GPIO:", StringComparison.OrdinalIgnoreCase))
+                boardType = RelayBoardType.Gpio;
             else
                 boardType = RelayBoardType.Ftdi;
         }
@@ -365,9 +369,19 @@ public class TriggerService : IAsyncDisposable
                 return false;
             }
 
+            if (boardType == RelayBoardType.Gpio)
+            {
+                if (GpioSettings.Validate(gpio) is string error)
+                    throw new ArgumentException(error);
+                if (_config.Boards.Any(b => b.Gpio?.Lines?.Intersect(gpio!.Lines).Any() == true))
+                    throw new ArgumentException("A GPIO line is already assigned to another board.");
+                channelCount = gpio!.Lines.Length;
+            }
+
             var boardConfig = new TriggerBoardConfiguration
             {
                 BoardId = boardId,
+                Gpio = boardType == RelayBoardType.Gpio ? gpio : null,
                 DisplayName = displayName,
                 BoardType = boardType,
                 ChannelCount = channelCount,
@@ -449,7 +463,7 @@ public class TriggerService : IAsyncDisposable
                 boardConfig.DisplayName = displayName;
             }
 
-            if (channelCount.HasValue)
+            if (channelCount.HasValue && boardConfig.Gpio == null)
             {
                 var newCount = ValidChannelCounts.IsValid(channelCount.Value)
                     ? channelCount.Value
@@ -899,6 +913,8 @@ public class TriggerService : IAsyncDisposable
                     boardType = RelayBoardType.Modbus;
                 else if (boardId.StartsWith("VIRTUAL:", StringComparison.OrdinalIgnoreCase))
                     boardType = RelayBoardType.Virtual;
+                else if (boardId.StartsWith("GPIO:", StringComparison.OrdinalIgnoreCase))
+                    boardType = RelayBoardType.Gpio;
                 else
                     boardType = RelayBoardType.Ftdi;
             }
@@ -913,7 +929,13 @@ public class TriggerService : IAsyncDisposable
             }
 
             // Create the board using the factory
-            var board = _boardFactory.CreateBoard(boardId, boardType);
+            if (boardType == RelayBoardType.Gpio && GpioSettings.Validate(boardConfig.Gpio) is string error)
+            {
+                _boardStates[boardId] = TriggerFeatureState.Error;
+                _boardErrors[boardId] = error;
+                return false;
+            }
+            var board = _boardFactory.CreateBoard(boardId, boardType, boardConfig.Gpio);
 
             // Connect to the board
             bool connected;
@@ -996,6 +1018,11 @@ public class TriggerService : IAsyncDisposable
                     _logger.LogWarning("Board '{BoardId}' is FTDI type but factory didn't create FtdiRelayBoard", boardId);
                     connected = board.Open();
                 }
+            }
+            else if (boardType == RelayBoardType.Gpio)
+            {
+                connected = board.Open();
+                connectionError = (board as GpioRelayBoard)?.Error;
             }
             else if (boardId.StartsWith("VIRTUAL:", StringComparison.OrdinalIgnoreCase))
             {

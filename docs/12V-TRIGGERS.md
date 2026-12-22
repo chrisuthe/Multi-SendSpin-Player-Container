@@ -1,6 +1,6 @@
 # 12V Trigger Control
 
-Automatically power on/off amplifiers when audio playback starts and stops using USB relay boards.
+Automatically switch amplifiers with USB relay boards or local Raspberry Pi GPIO.
 
 ## Overview
 
@@ -15,6 +15,35 @@ Automatically power on/off amplifiers when audio playback starts and stops using
 | **USB HID** | `0x16C0:0x05DF` | [NOYITO 8-Channel USB Relay](https://www.amazon.com/dp/B07C3MQPB1) | Auto-detected # of channels from product name |
 | **FTDI** | `0x0403:0x6001` | [Denkovi DAE0006K 8-Channel](https://denkovi.com/usb-eight-channel-relay-board-for-automation) | Manual # of channels configuration |
 | **Modbus/CH340** | `0x1A86:0x7523` | [Sainsmart 16-Channel](https://www.amazon.com/dp/B0793MZH2B) | Manual # of channels configuration |
+
+### Local GPIO (Raspberry Pi)
+
+Use a relay interface compatible with 3.3 V logic, **not** a relay coil or 12 V
+trigger wired directly to a GPIO. Check polarity before connecting the amplifier.
+Provide an inactive hardware pull-up (active low) or pull-down (active high) for
+boot and when the process releases the lines. Real GPIO hardware has not been tested.
+
+1. On the host, run `gpiodetect` (from `gpiod`). Look for `pinctrl-rp1` on Pi 5
+   or `pinctrl-bcm2711` / `pinctrl-bcm2835` on earlier models.
+2. In Docker add `--device /dev/gpiochipN`, replacing N with that chip number
+   (for example `--device /dev/gpiochip4`). Keep the same number inside the
+   container. No `--privileged` flag is needed. The Home Assistant add-on uses
+   `gpio: true` for detected GPIO devices with protection enabled. Each chip
+   is checked separately; inaccessible chips are skipped and aliases count once.
+3. Enable 12V Triggers and click **Add Local GPIO**. Enter up to 16 distinct BCM
+   line numbers (0–27), not connector positions. `17,27,22` maps channel 1 to
+   GPIO17, channel 2 to GPIO27 and channel 3 to GPIO22. Avoid reserved or busy
+   lines, including the HAT ID pins (0 and 1). Select **Low** if ground activates
+   the module, otherwise **High**. All channels share this setting.
+4. Test with the amplifier disconnected, then assign sinks as for USB boards.
+   To change wiring or polarity, remove and re-add the board.
+
+Each output is requested inactive, never switched to output and then corrected.
+**All On** is applied after all lines open. **No Change** leaves the initial OFF
+state alone: GPIO cannot recover the previous process's output latch. Shutdown
+actions run before release; the kernel and hardware determine levels after release.
+For a board error, check the chip mapping, permissions and line consumers with
+`gpioinfo`, then reconnect.
 
 ### USB HID Relay Boards
 

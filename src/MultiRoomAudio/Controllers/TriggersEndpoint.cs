@@ -133,6 +133,8 @@ public static class TriggersEndpoint
             var logger = lf.CreateLogger("TriggersEndpoint");
 
             var boardId = request.BoardId;
+            if (request.BoardType == RelayBoardType.Gpio)
+                boardId = $"GPIO:{Guid.NewGuid():N}"[..13];
             if (request.BoardType == RelayBoardType.Virtual && string.IsNullOrWhiteSpace(boardId))
                 boardId = $"VIRTUAL:{Guid.NewGuid():N}".Substring(0, 16);
 
@@ -143,13 +145,21 @@ public static class TriggersEndpoint
                 return Results.BadRequest(new ErrorResponse(false, "Board ID is required"));
             }
 
-            if (!ValidChannelCounts.IsValid(request.ChannelCount))
+            if (request.BoardType != RelayBoardType.Gpio && !ValidChannelCounts.IsValid(request.ChannelCount))
             {
                 return Results.BadRequest(new ErrorResponse(false,
                     $"Channel count must be one of: {string.Join(", ", ValidChannelCounts.Values)}"));
             }
 
-            var success = service.AddBoard(boardId, request.DisplayName, request.ChannelCount, request.BoardType);
+            bool success;
+            try
+            {
+                success = service.AddBoard(boardId, request.DisplayName, request.ChannelCount, request.BoardType, request.Gpio);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new ErrorResponse(false, ex.Message));
+            }
             if (success)
             {
                 var boardStatus = service.GetBoardStatus(boardId);
