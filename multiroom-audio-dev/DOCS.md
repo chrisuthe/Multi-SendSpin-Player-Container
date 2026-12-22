@@ -1,10 +1,12 @@
 # Multi-Room Audio (Dev)
 
 <!-- VERSION_INFO_START -->
-## Development Build: sha-dcfdb7c
+## Development Build: sha-ad75a4f
 
 **Current Dev Build Changes** (recent)
 
+- feat: add local GPIO relay boards for Raspberry Pi (#321)
+- feat: log playback start-up stages (#320)
 - feat!: migrate to SendSpin.SDK 10.1 with persistent player identities (#318)
 - feat: create the stereo remap sinks for a multichannel card in one step (#319)
 - feat: default to PCM up to 192 kHz and surface the audio format setting (#315)
@@ -13,8 +15,6 @@
 - fix: stop the HAOS add-on claiming port 8096 (#312)
 - feat: identify FTDI relay boards by serial number (#314)
 - fix: keep trigger off-delay values readable (#311)
-- fix: keep mono remap sinks on their selected channels (#310)
-- chore: move to .NET 11 and update dependencies (#313)
 
 > WARNING: This is a development build. For stable releases, use the stable add-on.
 <!-- VERSION_INFO_END -->
