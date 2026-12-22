@@ -22,9 +22,50 @@ internal sealed class LineInService(ConfigurationService config, string configPa
     private readonly List<Source> _sources = [];
     private bool _loaded;
 
-    private sealed class Source(LineInConfig settings)
+    internal sealed class RetryState(string name, ILogger<LineInService> logger)
+    {
+        private string? _lastReason;
+        private int _seconds;
+        internal TimeSpan Delay => TimeSpan.FromSeconds(Math.Max(5, _seconds));
+
+        internal void Connected()
+        {
+            _lastReason = null;
+            _seconds = 0;
+        }
+
+        internal string InputUnavailable()
+        {
+            _seconds = 0;
+            WarnOnce("Input unavailable");
+            return "Input unavailable - retrying";
+        }
+
+        internal string Failed(Exception error, bool discovering = false)
+        {
+            _seconds = Math.Clamp(_seconds * 2, 5, 60);
+            // Never log exception text: it can include server-supplied details.
+            var reason = error is SendspinHandshakeException handshake
+                ? handshake.Kind.ToString() : error.GetType().Name;
+            WarnOnce(discovering ? $"mDNS discovery failed ({reason})" : reason);
+            return error is SendspinHandshakeException failure &&
+                PlayerManagerService.ShouldRetryHandshakeSlowly(failure.Kind, CancellationToken.None)
+                ? "Requires Music Assistant 2.10.7 or later" : "Connection failed - retrying";
+        }
+
+        private void WarnOnce(string reason)
+        {
+            if (_lastReason == reason)
+                return;
+            _lastReason = reason;
+            logger.LogWarning("Line-in '{Name}': {Reason}. Retrying automatically.", name, reason);
+        }
+    }
+
+    private sealed class Source(LineInConfig settings, ILogger<LineInService> logger)
     {
         internal LineInConfig Settings { get; } = settings;
+        internal readonly RetryState Retry = new(settings.Name, logger);
         internal readonly CancellationTokenSource Stop = new();
         internal readonly PairingWindow Window = new();
         internal volatile string Status = "Connecting";
@@ -129,7 +170,7 @@ internal sealed class LineInService(ConfigurationService config, string configPa
 
     private void Start(LineInConfig entry)
     {
-        var source = new Source(entry);
+        var source = new Source(entry, logs.CreateLogger<LineInService>());
         _sources.Add(source);
         source.Worker = Task.Run(() => RunAsync(source, source.Stop.Token));
     }
@@ -139,34 +180,37 @@ internal sealed class LineInService(ConfigurationService config, string configPa
         var entry = source.Settings;
         while (!ct.IsCancellationRequested)
         {
+            var discovering = false;
             try
             {
                 var devices = await LineInCapture.DevicesAsync(mock, ct);
                 if (!devices.Any(d => d.Id == entry.Device))
-                    source.Status = "Input unavailable - retrying";
+                    source.Status = source.Retry.InputUnavailable();
                 else
-                    await ConnectAsync(source, ct);
+                {
+                    discovering = entry.Server == null;
+                    var uri = entry.Server == null ? await discover(ct) : new Uri(entry.Server);
+                    discovering = false;
+                    await ConnectAsync(source, uri, ct);
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (Exception ex)
             {
-                logs.CreateLogger<LineInService>().LogWarning("Line-in connection failed ({Type})", ex.GetType().Name);
-                source.Status = "Connection failed - retrying";
+                source.Status = source.Retry.Failed(ex, discovering);
             }
             finally
             {
                 source.Pin = null;
                 source.Gesture = false;
             }
-            await Task.Delay(TimeSpan.FromSeconds(5), ct);
+            await Task.Delay(source.Retry.Delay, ct);
         }
     }
 
-    private async Task ConnectAsync(Source source, CancellationToken ct)
+    private async Task ConnectAsync(Source source, Uri uri, CancellationToken ct)
     {
         var entry = source.Settings;
-        source.Status = "Connecting";
-        var uri = entry.Server == null ? await discover(ct) : new Uri(entry.Server);
         var (identity, records) = PlayerIdentity.Open(configPath, entry.IdentityId);
         var directory = PlayerIdentity.DirectoryFor(configPath, entry.IdentityId);
         await using var capture = new LineInCapture(entry.Device, mock);
@@ -193,6 +237,7 @@ internal sealed class LineInService(ConfigurationService config, string configPa
         }, new ConnectionOptions { AutoReconnect = false });
         client.PairingGestureRequested += (_, _) => source.Gesture = true;
         await client.ConnectAsync(uri, ct);
+        source.Retry.Connected();
         var nextCheck = DateTime.UtcNow.AddSeconds(5);
         while (client.ConnectionState == ConnectionState.Connected)
         {
@@ -205,7 +250,7 @@ internal sealed class LineInService(ConfigurationService config, string configPa
             {
                 if (!(await LineInCapture.DevicesAsync(mock, ct)).Any(d => d.Id == entry.Device))
                 {
-                    source.Status = "Input unavailable - retrying";
+                    source.Status = source.Retry.InputUnavailable();
                     return;
                 }
                 nextCheck = DateTime.UtcNow.AddSeconds(5);

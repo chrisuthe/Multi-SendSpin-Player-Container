@@ -105,8 +105,9 @@ builder.Services.AddSingleton<ConfigurationService>();
 builder.Services.AddSingleton(sp =>
 {
     var env = sp.GetRequiredService<EnvironmentService>();
+    var players = sp.GetRequiredService<PlayerManagerService>();
     return new LineInService(sp.GetRequiredService<ConfigurationService>(), env.ConfigPath, env.IsMockHardware,
-        sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<PlayerManagerService>().GetOrDiscoverServerAsync);
+        sp.GetRequiredService<ILoggerFactory>(), ct => players.GetOrDiscoverServerAsync(ct, LogLevel.Debug));
 });
 builder.Services.AddSingleton<VolumeCommandRunner>();
 builder.Services.AddSingleton<BackendFactory>();

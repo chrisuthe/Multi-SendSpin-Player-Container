@@ -2050,7 +2050,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
     /// Uses caching and locking to avoid race conditions when multiple players
     /// are created simultaneously.
     /// </summary>
-    internal async Task<Uri> GetOrDiscoverServerAsync(CancellationToken ct)
+    internal async Task<Uri> GetOrDiscoverServerAsync(CancellationToken ct, LogLevel discoveryLevel = LogLevel.Information)
     {
         // Quick check without lock
         if (_cachedServerUri != null && DateTime.UtcNow < _cachedServerUriExpiry)
@@ -2070,7 +2070,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
                 return _cachedServerUri;
             }
 
-            _logger.LogInformation("Discovering Sendspin servers via mDNS...");
+            _logger.Log(discoveryLevel, "Discovering Sendspin servers via mDNS...");
 
             // Defensive timeout wrapper - ensures we don't hang indefinitely even if
             // the SDK's ScanAsync doesn't properly respect the timeout parameter
@@ -2092,7 +2092,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             _cachedServerUri = new Uri($"ws://{host}:{server.Port}/sendspin");
             _cachedServerUriExpiry = DateTime.UtcNow.Add(CachedServerTtl);
 
-            _logger.LogInformation("Found server: {ServerName} at {Uri}", server.Name, _cachedServerUri);
+            _logger.Log(discoveryLevel, "Found server: {ServerName} at {Uri}", server.Name, _cachedServerUri);
             return _cachedServerUri;
         }
         finally
