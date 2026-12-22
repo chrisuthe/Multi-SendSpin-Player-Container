@@ -18,7 +18,7 @@ public class MockRelayBoardFactory : IRelayBoardFactory
     }
 
     /// <inheritdoc />
-    public IRelayBoard CreateBoard(string boardId, RelayBoardType boardType)
+    public IRelayBoard CreateBoard(string boardId, RelayBoardType boardType, GpioSettings? gpio = null)
     {
         // Extract serial from board ID for HID boards (format: "HID:SERIAL")
         var serial = boardId.StartsWith("HID:") ? boardId.Substring(4) : boardId;
@@ -28,6 +28,9 @@ public class MockRelayBoardFactory : IRelayBoardFactory
 
         _logger.LogDebug("Creating mock relay board: BoardId={BoardId}, BoardType={BoardType}, Serial={Serial}, Channels={Channels}",
             boardId, boardType, serial, channelCount);
+
+        if (boardType == RelayBoardType.Gpio)
+            return new VirtualRelayBoard(serialNumber: boardId, channelCount: gpio?.Lines.Length ?? 1);
 
         if (boardType == RelayBoardType.Virtual)
             return new VirtualRelayBoard(_loggerFactory.CreateLogger<VirtualRelayBoard>(), boardId, channelCount);

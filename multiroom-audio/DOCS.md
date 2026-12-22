@@ -237,6 +237,19 @@ detected:
 2. Restart the add-on after connecting the relay board
 3. For CH340/Modbus boards, check that the serial port appears in hardware settings
 
+### Local GPIO (Raspberry Pi)
+
+The add-on requests `/dev/gpiochip0` and `/dev/gpiochip4` when present.
+Leave protection enabled. The header chip is identified by label, including
+RP1 on Pi 5. In standalone Docker, use `gpiodetect` and pass the matching
+`--device /dev/gpiochipN` instead. Physical GPIO operation is unverified.
+
+Choose **Add Local GPIO** in 12V Triggers. Enter distinct BCM line numbers
+in channel order (e.g. `17,27`) and select the module's active level. Use
+a 3.3 V compatible interface, never 12 V directly on a pin. Test without
+the amplifier connected. Outputs open OFF, including for **No Change**.
+Use hardware bias to keep relays off during boot and after line release.
+
 ### Trigger Configuration
 
 1. Open Settings > 12V Triggers in the web interface

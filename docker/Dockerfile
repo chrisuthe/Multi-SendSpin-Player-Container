@@ -9,9 +9,16 @@ ARG BUILD_VERSION=dev
 ARG VCS_REF=unknown
 ARG BUILD_DATE=unknown
 
+# LibGpiodDriver requests output and initial level together. Resolute only ships
+# the newer ABI, whose .NET driver sets direction before writing the level.
+FROM ubuntu:24.04 AS gpio
+RUN apt-get update && apt-get install -y --no-install-recommends libgpiod2t64 \
+    && cp /usr/lib/*/libgpiod.so.2 /libgpiod.so.2
+
 # Base: Ubuntu for glibc compatibility
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute AS base
 WORKDIR /app
+COPY --from=gpio /libgpiod.so.2 /usr/lib/libgpiod.so.2
 EXPOSE 8096
 
 # Audio dependencies:
