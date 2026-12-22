@@ -1,7 +1,7 @@
 # Multi-Room Audio (Dev)
 
 <!-- VERSION_INFO_START -->
-## Development Build: sha-bc0b9dc
+## Development Build: sha-567f0d9
 
 **Current Dev Build Changes** (recent)
 
