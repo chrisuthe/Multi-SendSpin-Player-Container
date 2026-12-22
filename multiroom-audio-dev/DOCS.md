@@ -41,6 +41,10 @@ When reporting issues with dev builds, please include:
 
 ## Configuration
 
+Use the Home Assistant sidebar or **Open Web UI** instead of a direct
+`http://<host>:8096` bookmark. Supervisor assigns a dynamic ingress port;
+no port forwarding is needed.
+
 ### Options
 
 | Option | Type | Default | Description |

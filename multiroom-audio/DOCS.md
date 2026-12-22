@@ -125,9 +125,11 @@ If a player does not appear:
 
 ## Network Requirements
 
-| Port | Protocol | Direction | Purpose |
-|------|----------|-----------|---------|
-| 8096 | TCP | Inbound | Web interface (via ingress) |
+Open the web interface from the Home Assistant sidebar or **Open Web UI**.
+Supervisor assigns a host port in the range 62000–65500. It can change, so
+replace any direct `http://<host>:8096` bookmarks with the Home Assistant
+link. No port forwarding is needed; remove any forwarding set up for this
+add-on. Standalone Docker still defaults to port 8096.
 
 All player communication uses mDNS for discovery and the Sendspin protocol for
 streaming. No additional port configuration is required.

@@ -213,7 +213,7 @@ new ErrorResponse(false, "Error message")
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `WEB_PORT` | `8096` | Web server port |
+| `WEB_PORT` | `8096` (Docker) | Web server port; assigned by Supervisor on HAOS |
 | `LOG_LEVEL` | `info` | Logging level (debug, info, warning, error) |
 | `AUDIO_BACKEND` | Auto-detected | `alsa` or `pulse` |
 | `CONFIG_PATH` | `/app/config` | Configuration directory (Docker mode) |
@@ -433,6 +433,11 @@ squeezelite-docker/
 The `EnvironmentService` automatically detects the runtime environment:
 
 - **HAOS Mode**: Detected via `/data/options.json` or `SUPERVISOR_TOKEN`
+  - Both add-ons use `ingress_port: 0`. The entrypoint reads `/addons/self/info`,
+    exports the assigned `WEB_PORT` (62000-65500), and exits if lookup fails.
+    Use the HA sidebar instead of direct host links to port 8096.
+  - Docker HEALTHCHECK reads `/run/multiroom-ingress-port` on HAOS. Supervisor's
+    container watchdog handles unhealthy status; don't add a fixed watchdog URL.
   - Config path: `/data`
   - Log path: `/share/multiroom-audio/logs`
   - Audio backend: PulseAudio
