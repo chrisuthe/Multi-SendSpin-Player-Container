@@ -338,6 +338,23 @@ squeezelite-docker/
 | PUT | `/api/players/{name}/auto-resume` | Enable/disable auto-resume on device reconnect |
 | GET | `/api/players/formats?device={id}` | Get the audio formats a device can be advertised as supporting |
 
+### Line-in sources
+
+`LineInService` restores `line-ins.yaml` without waiting for an input or server.
+Keep each `source@v1` on its own paired-only SDK client: adding it to a player
+disables Music Assistant's automatic guest approval. `PlayerIdentity` owns the
+private key, pairing and lockout directory. Never log PINs or include these files
+in diagnostics. `LineInCapture` opens only the requested PulseAudio source on SDK
+start, never a sink monitor or fallback microphone. Mock hardware supplies silence.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/line-ins/devices` | List available inputs |
+| GET | `/api/line-ins` | List sources, status and temporary PIN during pairing (no-store) |
+| POST | `/api/line-ins` | Add a named input (`name`, `device`, optional `server` WebSocket URL) |
+| POST | `/api/line-ins/{id}/pair` | Confirm an SDK pairing gesture request |
+| DELETE | `/api/line-ins/{id}` | Stop and forget an input and its identity |
+
 ### Audio Devices
 
 | Method | Endpoint | Description |

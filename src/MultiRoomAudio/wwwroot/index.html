@@ -129,6 +129,35 @@
                         <p class="mt-2 text-muted">Loading players...</p>
                     </div>
                 </div>
+                <details id="line-ins" class="card p-3 my-3">
+                    <summary class="h5 mb-0">Line-in sources</summary>
+                    <p class="mt-3">Add an input, then open its setup in Music Assistant (2.10.7 or later).
+                        Start pairing there and enter the PIN shown here. A paired server can listen to this input on demand.</p>
+                    <div id="line-in-list" aria-live="polite"></div>
+                    <form id="line-in-form" class="row g-2 mt-2 align-items-end">
+                        <div class="col-md-3">
+                            <label for="line-in-name" class="form-label">Name</label>
+                            <input class="form-control" id="line-in-name" required maxlength="64" placeholder="Turntable">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="line-in-device" class="form-label">PulseAudio input</label>
+                            <div class="input-group">
+                                <select class="form-select" id="line-in-device" required></select>
+                                <button class="btn btn-outline-secondary" type="button" id="line-in-refresh" aria-label="Refresh inputs">
+                                    <i class="fas fa-sync-alt"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="line-in-server" class="form-label">Server URL (optional)</label>
+                            <input type="url" class="form-control" id="line-in-server" placeholder="Auto-discover">
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-primary w-100">Add line-in</button>
+                        </div>
+                    </form>
+                    <div id="line-in-error" class="text-danger mt-2" role="alert"></div>
+                </details>
             </div>
         </div>
         </div>
@@ -868,5 +897,6 @@
     <script src="js/utils.js"></script>
     <script src="js/wizard.js"></script>
     <script src="js/app.js"></script>
+    <script src="js/line-ins.js"></script>
 </body>
 </html>

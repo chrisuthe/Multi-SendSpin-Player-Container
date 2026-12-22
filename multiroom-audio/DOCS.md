@@ -148,6 +148,27 @@ If a player does not appear:
 2. Restart Music Assistant
 3. Check that both add-ons are on the same network
 
+### Sharing a line-in with Music Assistant
+
+1. Connect a line-level source (use a phono preamp if needed). Select a sound
+   card profile with an input, such as analog stereo duplex, if none is listed.
+2. Expand **Line-in sources** below the players. Name the source, choose the
+   PulseAudio input and click **Add line-in**. Leave the server blank for
+   discovery or enter a URL such as `ws://music-assistant.local:8927/sendspin`.
+3. In Music Assistant **2.10.7 or later**, find the named audio input under
+   player settings and start PIN pairing. Enter the temporary PIN shown in
+   **Line-in sources** into Music Assistant. If prompted, click **Allow pairing**
+   here first. Only pair a server you trust: it can request audio at any time.
+4. Select the line-in as the source for a playback player or group. The input
+   itself is not a speaker. Version 2.10.7 uses the built-in **Sendspin Source**
+   plugin; 2.11.1 includes inputs in Sendspin itself. Leave legacy client
+   compatibility enabled in 2.11.1: SDK 10.1 uses the older source messages.
+
+Capture stops when Music Assistant stops requesting audio. If the input is
+unplugged, reconnect it and select it again once **Ready** appears. **Delete**
+removes the local pairing. Back up `line-ins.yaml` together with the private
+`sendspin/` directory. Restrict access to this web interface and its API.
+
 ## Network Requirements
 
 Open the web interface from the Home Assistant sidebar or **Open Web UI**.

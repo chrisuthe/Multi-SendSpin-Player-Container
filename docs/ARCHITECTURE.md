@@ -317,6 +317,23 @@ For detailed audio pipeline documentation, see [AUDIO_PIPELINE.md](AUDIO_PIPELIN
 
 ---
 
+### Line-in capture
+
+The reverse path is separate from playback. `StartupOrchestrator` restores
+`line-ins.yaml` through `ConfigurationService`; `LineInService` runs a retry
+loop per input using the configured WebSocket URL or shared mDNS discovery.
+An unavailable input or server does not hold up startup. Each source uses its
+own `PlayerIdentity` directory under `sendspin/`, including the SDK's persistent
+pairing and PIN lockout stores. The dynamic PIN exists only during the exchange.
+Players keep their playback-only guest policy; line-ins require pairing.
+
+`pactl` lists inputs without opening them. On a paired server's start command,
+`LineInCapture` records 48 kHz stereo 16-bit PCM through libpulse. The stream
+cannot move to another input when unplugged. The SDK maps capture timestamps
+to server time and sends PCM until stop or disconnect. After an error the
+service retries the same input name; capture requires a new start command.
+Deleting a source waits for its worker before removing its private files.
+
 ## Configuration Management
 
 ### Player Configuration Schema
