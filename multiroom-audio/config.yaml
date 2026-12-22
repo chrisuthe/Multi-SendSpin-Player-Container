@@ -32,9 +32,9 @@ map:
   - config:rw
   - share:rw
 
-# Web interface via ingress only (no direct port exposure)
+# Supervisor assigns the host port; the image HEALTHCHECK follows it.
 ingress: true
-ingress_port: 8096
+ingress_port: 0
 panel_icon: mdi:speaker-multiple
 panel_title: Multi-Room Audio
 
@@ -53,9 +53,6 @@ schema:
   mqtt_username: str?
   mqtt_password: password?
   mqtt_tls: bool?
-
-# Watchdog - auto-restart if health check fails
-watchdog: http://[HOST]:[PORT:8096]/api/health
 
 # Build stage - use 'stable' for visibility, 'experimental' hides unless enabled
 stage: stable
