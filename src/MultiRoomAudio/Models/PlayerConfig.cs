@@ -74,7 +74,7 @@ public class PlayerCreateRequest
 
     /// <summary>
     /// Format to advertise first in <c>supported_formats</c>. Null means the device default
-    /// (FLAC 48kHz at the device's best depth, capped at 24-bit).
+    /// (best PCM up to 192 kHz, or 48 kHz for unprobed devices).
     /// Format string: <c>"codec-samplerate"</c> or <c>"codec-samplerate-bitdepth"</c>
     /// (e.g. <c>"flac-48000"</c>, <c>"pcm-96000-24"</c>), or <c>"auto"</c> for the device's native best.
     /// See <see cref="Audio.AudioFormatCatalog"/>.
@@ -167,7 +167,7 @@ public class PlayerUpdateRequest
 
     /// <summary>
     /// Format to advertise first in <c>supported_formats</c>. Null means the device default
-    /// (FLAC 48kHz at the device's best depth, capped at 24-bit).
+    /// (best PCM up to 192 kHz, or 48 kHz for unprobed devices).
     /// Format string: <c>"codec-samplerate"</c> or <c>"codec-samplerate-bitdepth"</c>
     /// (e.g. <c>"flac-48000"</c>, <c>"pcm-96000-24"</c>), or <c>"auto"</c> for the device's native best.
     /// See <see cref="Audio.AudioFormatCatalog"/>.

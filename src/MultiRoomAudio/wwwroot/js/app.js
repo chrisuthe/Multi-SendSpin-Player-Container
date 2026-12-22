@@ -961,7 +961,7 @@ async function refreshFormats(deviceId = null, desiredValue = null) {
         formats.forEach(format => {
             const option = document.createElement('option');
             option.value = format.id;
-            option.textContent = format.label;
+            option.textContent = format.id === defaultFormatId ? `${format.label} (device default)` : format.label;
             option.title = format.description;
             formatSelect.appendChild(option);
         });
@@ -1110,7 +1110,7 @@ async function openAddPlayerModal() {
 }
 
 // Open the modal in Edit mode with player data
-async function openEditPlayerModal(playerName) {
+async function openEditPlayerModal(playerName, focusFormat = false) {
     isModalOpen = true;
 
     try {
@@ -1159,6 +1159,11 @@ async function openEditPlayerModal(playerName) {
         document.getElementById('playerModalSubmitIcon').className = 'fas fa-save me-1';
         document.getElementById('playerModalSubmitText').textContent = 'Save Changes';
 
+        if (focusFormat) {
+            document.getElementById('playerModal').addEventListener('shown.bs.modal', () => {
+                document.getElementById('advertisedFormat').focus();
+            }, { once: true });
+        }
         const modal = new bootstrap.Modal(document.getElementById('playerModal'));
         modal.show();
 
@@ -1582,14 +1587,6 @@ async function showPlayerStats(name) {
     const serverAddress = player.connectedAddress || '—';
     const discoveryMethod = player.serverUrl ? 'Manual' : 'Auto-discovered';
 
-    // Advertised format display. Unset (and the legacy "all") both mean the device-derived default.
-    const advertised = player.advertisedFormat;
-    const usesDeviceDefault = !advertised || advertised === 'all';
-    const advertisedDisplay = usesDeviceDefault ? 'Device default' : advertised;
-    const advertisedSubtitle = usesDeviceDefault
-        ? '<br><small class="text-muted">FLAC at the device\'s best depth (max 24-bit), 48kHz or its nearest supported rate</small>'
-        : '';
-
     // Output format - use device already looked up above
     const outputFormat = device
         ? `${formatSampleRate(device.defaultSampleRate)} ${device.bitDepth || 32}-bit float`
@@ -1608,7 +1605,7 @@ async function showPlayerStats(name) {
                     <tr><td><strong>Server</strong></td><td>${escapeHtml(serverName)}</td></tr>
                     <tr><td><strong>Address</strong></td><td>${escapeHtml(serverAddress)}</td></tr>
                     <tr><td><strong>Discovery</strong></td><td>${discoveryMethod}</td></tr>
-                    <tr><td><strong>Advertised</strong></td><td>${escapeHtml(advertisedDisplay)}${advertisedSubtitle}</td></tr>
+                    <tr><td><strong>Preferred audio format</strong></td><td>${escapeHtml(player.preferredFormatLabel || 'Unavailable')}</td></tr>
                     ${isPlaying ? `<tr><td><strong>Receiving</strong></td><td id="receivingFormat"><span class="text-muted">Loading...</span></td></tr>` : ''}
                     <tr><td><strong>Output</strong></td><td>${escapeHtml(outputFormat)}</td></tr>
                 </table>
@@ -1675,11 +1672,7 @@ async function showPlayerStats(name) {
                 const receivingEl = document.getElementById('receivingFormat');
                 if (receivingEl && stats.audioFormat) {
                     const fmt = stats.audioFormat;
-                    // Format: "FLAC 48kHz 1411kbps"
-                    const codec = fmt.inputFormat || 'Unknown';
-                    const sampleRate = fmt.inputSampleRate ? formatSampleRate(fmt.inputSampleRate) : '';
-                    const bitrate = fmt.inputBitrate || '';
-                    receivingEl.textContent = [codec, sampleRate, bitrate].filter(Boolean).join(' ');
+                    receivingEl.textContent = [player.receivingFormatLabel || fmt.inputFormat, fmt.inputBitrate].filter(Boolean).join(' ');
                 } else if (receivingEl) {
                     receivingEl.textContent = '—';
                 }
@@ -1752,6 +1745,11 @@ function renderPlayers() {
                              title="${escapeHtml(getConnectionInfo(player.device))}">
                             ${escapeHtml(getConnectionInfo(player.device))}
                         </div>
+                        <button type="button" class="btn btn-link btn-sm text-start p-0 mb-2"
+                                onclick="openEditPlayerModal('${escapeJsString(name)}', true)">
+                            Audio format: ${escapeHtml(player.receivingFormatLabel || player.preferredFormatLabel || 'Change')}
+                            <i class="fas fa-edit ms-1" aria-hidden="true"></i>
+                        </button>
 
                         <div class="volume-control mb-3 pt-2 border-top">
                             <div class="d-flex align-items-center mb-1">

@@ -25,11 +25,8 @@ public static class AudioFormatCatalog
     /// <summary>Legacy preference string; now resolves to the same anchor as no preference at all.</summary>
     public const string AllFormatsId = "all";
 
-    /// <summary>Sample rate the default anchor prefers — hi-res stays opt-in because buffer RAM scales with it.</summary>
-    private const int DefaultSampleRate = 48000;
-
-    /// <summary>Depth cap for the default anchor. 24-bit costs bandwidth but no RAM, so it is safe by default.</summary>
-    private const int DefaultMaxBitDepth = 24;
+    private const int MaxDefaultSampleRate = 192000;
+    private const int UnprobedSampleRate = 48000;
 
     /// <summary>Rates below this are capture/telephony modes we never want to advertise for music.</summary>
     private const int MinAdvertisedSampleRate = 44100;
@@ -102,6 +99,19 @@ public static class AudioFormatCatalog
             }
         }
 
+        // If every hardware mode exceeds the buffer limit, offer one capped stream for
+        // PulseAudio to resample, without removing the native modes from the picker.
+        if (rates[^1] > MaxDefaultSampleRate)
+        {
+            formats.Add(new AudioFormat
+            {
+                Codec = "pcm",
+                SampleRate = MaxDefaultSampleRate,
+                Channels = AdvertisedChannels,
+                BitDepth = depths[0]
+            });
+        }
+
         // Opus is decoded in software and is fixed at 48kHz; bit depth is ignored for it by spec.
         formats.Add(new AudioFormat
         {
@@ -116,18 +126,20 @@ public static class AudioFormatCatalog
 
     /// <summary>
     /// Picks the entry a player with no explicit preference should advertise first:
-    /// FLAC at 48kHz (or the nearest rate the device supports) and the device's best depth, capped at 24-bit.
+    /// Best PCM up to 192 kHz, or 48 kHz when the advertised rates are only guesses.
     /// </summary>
     /// <param name="formats">The list from <see cref="BuildFormats"/>.</param>
     /// <param name="capabilities">Probed device capabilities, or null when unavailable.</param>
     /// <returns>The default anchor, never null for a non-empty list.</returns>
     public static AudioFormat ResolveDefault(IReadOnlyList<AudioFormat> formats, DeviceCapabilities? capabilities)
     {
-        var rate = NearestSampleRate(ResolveSampleRates(capabilities), DefaultSampleRate);
-        var depth = Math.Min(FlacDepthsFor(ResolveBitDepths(capabilities)).Max(), DefaultMaxBitDepth);
+        var limit = capabilities is { HasSyntheticRates: false } &&
+            capabilities.SupportedSampleRates?.Any(r => r >= MinAdvertisedSampleRate) == true
+            ? MaxDefaultSampleRate : UnprobedSampleRate;
 
-        return Match(formats, "flac", rate, depth)
-            ?? formats.FirstOrDefault(f => f.Codec == "flac")
+        // BuildFormats orders PCM by descending rate, then depth.
+        return formats.FirstOrDefault(f => f.Codec == "pcm" && f.SampleRate <= limit)
+            ?? formats.FirstOrDefault(f => f.Codec == "pcm")
             ?? formats[0];
     }
 
@@ -225,11 +237,7 @@ public static class AudioFormatCatalog
 
         foreach (var format in formats)
         {
-            var label = format.BitDepth.HasValue
-                ? $"{format.Codec.ToUpperInvariant()} {DescribeRate(format.SampleRate)} {format.BitDepth}-bit"
-                : $"{format.Codec.ToUpperInvariant()} {DescribeRate(format.SampleRate)}";
-
-            options.Add(new AudioFormatOption(ToFormatId(format), label, DescribeFormat(format, defaultFormat)));
+            options.Add(new AudioFormatOption(ToFormatId(format), FormatLabel(format), DescribeFormat(format, defaultFormat)));
         }
 
         return options;
@@ -286,14 +294,10 @@ public static class AudioFormatCatalog
         return supported.Length > 0 ? supported : [24];
     }
 
-    private static int NearestSampleRate(int[] rates, int target)
-    {
-        if (rates.Contains(target))
-            return target;
-
-        // Ties go to the higher rate — upsampling beats losing detail.
-        return rates.OrderBy(r => Math.Abs(r - target)).ThenByDescending(r => r).First();
-    }
+    internal static string FormatLabel(AudioFormat format) =>
+        format.BitDepth.HasValue
+            ? $"{format.Codec.ToUpperInvariant()} {DescribeRate(format.SampleRate)} {format.BitDepth}-bit"
+            : $"{format.Codec.ToUpperInvariant()} {DescribeRate(format.SampleRate)}";
 
     private static string DescribeRate(int sampleRate) =>
         sampleRate % 1000 == 0

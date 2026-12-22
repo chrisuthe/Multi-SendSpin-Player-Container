@@ -50,7 +50,9 @@ public record PlayerResponse(
     int? ReconnectionAttempts = null,
     DateTime? NextReconnectionAttempt = null,
     string? AdvertisedFormat = null,
-    TrackInfo? CurrentTrack = null
+    TrackInfo? CurrentTrack = null,
+    string? PreferredFormatLabel = null,
+    string? ReceivingFormatLabel = null
 );
 
 /// <summary>

@@ -54,7 +54,10 @@ public record DeviceCapabilities(
     int MaxChannels,
     int PreferredSampleRate,
     int PreferredBitDepth
-);
+)
+{
+    internal bool HasSyntheticRates { get; init; }
+}
 
 /// <summary>
 /// Configurable audio output format for a player.

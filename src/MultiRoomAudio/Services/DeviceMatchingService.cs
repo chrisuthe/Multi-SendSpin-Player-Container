@@ -275,7 +275,13 @@ public class DeviceMatchingService
             };
         }
 
-        // Enrich with ALSA capabilities if we have an ALSA card index
+        return customSink == null
+            ? EnrichHardware(enriched)
+            : WithSinkCapabilities(enriched, customSink, _customSinks.GetSink, GetMasterDevice);
+    }
+
+    private AudioDevice EnrichHardware(AudioDevice device)
+    {
         if (device.CardIndex.HasValue && device.Capabilities == null)
         {
             var capsWithSource = _alsaCapabilities.GetCapabilities(
@@ -286,7 +292,7 @@ public class DeviceMatchingService
 
             if (capsWithSource != null)
             {
-                enriched = enriched with
+                return device with
                 {
                     Capabilities = capsWithSource.Capabilities,
                     CapabilitySource = capsWithSource.Source
@@ -294,7 +300,59 @@ public class DeviceMatchingService
             }
         }
 
-        return enriched;
+        return device;
+    }
+
+    private AudioDevice? GetMasterDevice(string id)
+    {
+        try
+        {
+            var device = _backend.GetDevice(id);
+            // PulseAudio also matches partial display names, which may be a different card.
+            return device != null && device.Id.Equals(id, StringComparison.OrdinalIgnoreCase)
+                ? EnrichHardware(device) : null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Master {Master} unavailable; using fallback formats", id);
+            return null;
+        }
+    }
+
+    internal static AudioDevice WithSinkCapabilities(
+        AudioDevice device, CustomSinkResponse sink,
+        Func<string, CustomSinkResponse?> getSink, Func<string, AudioDevice?> getHardware)
+    {
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { sink.Name };
+        while (sink.Type == CustomSinkType.Remap && !string.IsNullOrWhiteSpace(sink.MasterSink)
+            && visited.Add(sink.MasterSink))
+        {
+            var parent = getSink(sink.MasterSink);
+            if (parent != null)
+            {
+                sink = parent;
+                continue;
+            }
+
+            var master = getHardware(sink.MasterSink);
+            if (master?.Capabilities is { HasSyntheticRates: false, SupportedSampleRates.Length: > 0 } caps
+                && master.CapabilitySource != CapabilitySource.PulseAudioMax)
+            {
+                return device with
+                {
+                    Capabilities = caps with { MaxChannels = 2 },
+                    CapabilitySource = master.CapabilitySource
+                };
+            }
+            break;
+        }
+
+        return device with
+        {
+            Capabilities = new DeviceCapabilities([44100, 48000, 96000, 192000], [16, 24, 32], 2, 48000, 24)
+            { HasSyntheticRates = true },
+            CapabilitySource = null
+        };
     }
 
     /// <summary>
@@ -326,7 +384,7 @@ public class DeviceMatchingService
     public AudioDevice? GetEnrichedDevice(string deviceId)
     {
         var device = _backend.GetDevice(deviceId);
-        if (device != null)
+        if (device != null && device.Id.Equals(deviceId, StringComparison.OrdinalIgnoreCase))
         {
             return EnrichWithConfig(device);
         }
@@ -344,13 +402,6 @@ public class DeviceMatchingService
                 DefaultLowLatencyMs: 20,
                 DefaultHighLatencyMs: 100,
                 IsDefault: false,
-                Capabilities: new DeviceCapabilities(
-                    SupportedSampleRates: new[] { 44100, 48000, 96000, 192000 },
-                    SupportedBitDepths: new[] { 16, 24, 32 },
-                    MaxChannels: customSink.Channels ?? 2,
-                    PreferredSampleRate: 48000,
-                    PreferredBitDepth: 24
-                ),
                 Identifiers: new DeviceIdentifiers(
                     Serial: null,
                     BusPath: null,
@@ -364,7 +415,7 @@ public class DeviceMatchingService
             return EnrichWithConfig(customDevice);
         }
 
-        return null;
+        return device == null ? null : EnrichWithConfig(device);
     }
 
     /// <summary>
@@ -413,11 +464,13 @@ public class DeviceMatchingService
         }
 
         // Enrich hardware devices with config
-        var hardwareDevices = rawHardwareDevices.Select(EnrichWithConfig);
+        var hardwareDevices = rawHardwareDevices.Select(EnrichWithConfig).ToList();
+        AudioDevice? FindHardware(string id) =>
+            hardwareDevices.FirstOrDefault(d => d.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
         // Convert custom sinks to AudioDevice format
         var customSinkDevices = loadedCustomSinks
-            .Select(sink => new AudioDevice(
+            .Select(sink => WithSinkCapabilities(new AudioDevice(
                 Index: -1,  // Custom sinks don't have an index
                 Id: sink.PulseAudioSinkName!,
                 Name: sink.Name,
@@ -431,7 +484,7 @@ public class DeviceMatchingService
                 Alias: sink.Description,  // Use description as alias (null if not set)
                 Hidden: false,
                 SinkType: sink.Type.ToString()  // "Combine" or "Remap"
-            ));
+            ), sink, _customSinks.GetSink, FindHardware));
 
         // Get cards with "off" profile that have available output profiles
         var offProfileDevices = GetOffProfileDevices(rawHardwareDevices);
