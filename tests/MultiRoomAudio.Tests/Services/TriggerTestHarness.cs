@@ -25,10 +25,10 @@ internal static class TriggerTestHarness
 {
     private static readonly object _envLock = new();
 
-    public static TriggerService CreateMockService()
+    public static TriggerService CreateMockService(IRelayDeviceEnumerator? enumerator = null, string? configPath = null)
     {
         // Point config at a temp dir so file I/O doesn't touch real paths or fail on Windows.
-        var tempConfig = Path.Combine(Path.GetTempPath(), "trigger-test-" + Guid.NewGuid().ToString("N"));
+        var tempConfig = configPath ?? Path.Combine(Path.GetTempPath(), "trigger-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempConfig);
 
         var loggerFactory = NullLoggerFactory.Instance;
@@ -61,7 +61,7 @@ internal static class TriggerTestHarness
             volumeRunner,
             services);
 
-        var enumerator = new MockRelayDeviceEnumerator(NullLogger<MockRelayDeviceEnumerator>.Instance);
+        enumerator ??= new MockRelayDeviceEnumerator(NullLogger<MockRelayDeviceEnumerator>.Instance);
         var factory = new MockRelayBoardFactory(loggerFactory);
 
         return new TriggerService(

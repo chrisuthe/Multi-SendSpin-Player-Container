@@ -152,7 +152,8 @@ These boards use the FT245RL chip with synchronous bitbang mode (0x04).
 **Notes:**
 
 - The Denkovi 4-channel board uses different pin mappings internally (odd pins D1, D3, D5, D7). When adding an FTDI board in the UI, select the correct model to ensure proper relay control.
-- **Multiple FTDI boards:** Fully supported. Boards with unique serial numbers use the serial for identification. Boards with identical or missing serials use USB port path (stable across reboots as long as boards stay in the same USB ports).
+- **Multiple FTDI boards:** Connect all boards before adding them. New boards with a unique serial reconnect even if the USB path changes, including after a VM restart. Missing or duplicate serials use the USB port instead. If a serial later becomes ambiguous, the serial-based board won't reconnect until the conflict is resolved.
+- **Existing FTDI setups:** Boards saved as `FTDI:<hash>` keep their port and channel assignments. To switch to serial identification, note the assignments, remove the board, then add it again and restore the assignments.
 
 **USB HID Relay Boards:**
 
@@ -236,8 +237,8 @@ unexpectedly powering on after a restart.
 
 You can configure multiple relay boards simultaneously. Each board maintains its
 own channel assignments. Boards are identified by:
-- **Serial number** (preferred) - Stable across reboots and USB port changes
-- **USB port path** (fallback) - For boards without unique serial numbers
+- **Serial number** - New FTDI boards with a unique serial
+- **USB port path** - Other USB boards and existing port-based FTDI setups
 
 ## Known Limitations
 
