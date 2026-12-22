@@ -83,6 +83,9 @@ dotnet restore src/MultiRoomAudio/MultiRoomAudio.csproj
 # Build project
 dotnet build src/MultiRoomAudio/MultiRoomAudio.csproj
 
+# Install locked dependencies and run UI tests (Node.js 24.15+)
+(cd tests/js && npm ci && npm test)
+
 # Run locally (Windows/macOS - audio won't work)
 dotnet run --project src/MultiRoomAudio/MultiRoomAudio.csproj
 

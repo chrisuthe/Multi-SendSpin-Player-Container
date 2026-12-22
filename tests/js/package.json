@@ -1,0 +1,10 @@
+{
+  "name": "multiroom-audio-ui-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

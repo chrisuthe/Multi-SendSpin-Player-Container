@@ -1,0 +1,189 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { JSDOM } = require('jsdom');
+
+const read = file => readFileSync(join(__dirname, '../../src/MultiRoomAudio/wwwroot', file), 'utf8');
+const page = new JSDOM(read('index.html')).window.document;
+const markup = ['remapSinkModal', 'wizardContent'].map(id => page.getElementById(id).outerHTML).join('');
+const scripts = ['js/utils.js', 'js/wizard.js', 'js/app.js'].map(read);
+
+async function loadUI(t) {
+    // Compile the real inline handlers, but load scripts after startup events to skip network initialization.
+    const { window } = new JSDOM(markup, { runScripts: 'dangerously' });
+    t.after(() => window.close());
+    const { document } = window;
+    await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve));
+    window.bootstrap = { Modal: class { show() {} hide() {} } };
+    for (const source of scripts) {
+        const script = document.createElement('script');
+        script.textContent = source;
+        document.head.append(script);
+    }
+    return window;
+}
+
+test('long slugs leave room for channels and the first free ordinal', async t => {
+    const { buildRemapSinkDefaults } = await loadUI(t);
+    const taken = ['A'.repeat(94) + '_fl_fr', 'A'.repeat(92) + '_fl_fr_2'];
+    const result = buildRemapSinkDefaults('A'.repeat(300), ['front-left', 'front-right'], taken);
+    assert.equal(result.name, 'A'.repeat(92) + '_fl_fr_3');
+});
+
+test('only duplicate labels with a known card number get a suffix', async t => {
+    const { makeCardDisambiguator } = await loadUI(t);
+    const items = [['USB', 0], ['USB', null], ['HDMI', 2]];
+    const label = makeCardDisambiguator(items, item => item[0], item => item[1]);
+    assert.deepEqual(items.map(label), ['USB (card 0)', 'USB', 'HDMI']);
+});
+
+test('off delay clamps numeric input and falls back to the saved delay or 60', async t => {
+    const { coerceOffDelay } = await loadUI(t);
+    assert.equal(coerceOffDelay('45', 90), 45);
+    assert.equal(coerceOffDelay('-1', 90), 0);
+    assert.equal(coerceOffDelay('3601', 90), 3600);
+    assert.equal(coerceOffDelay('', 0), 0);
+    assert.equal(coerceOffDelay(null, 90), 90);
+    assert.equal(coerceOffDelay('invalid', NaN), 60);
+});
+
+const device = { id: 'dac', name: 'USB DAC', cardIndex: 2, maxChannels: 8, defaultSampleRate: 48000 };
+const duplicates = [device, { ...device, id: 'second', cardIndex: 5 }];
+
+async function form(t, wizard, devices = [device], sinks = []) {
+    const window = await loadUI(t);
+    const byId = id => window.document.getElementById(id);
+    // Classic scripts share lexical bindings (Wizard, devices, customSinks), not window properties.
+    const Wizard = window.eval('Wizard');
+    Wizard.devices = devices;
+    Wizard.customSinks = sinks;
+    window.eval(`
+        devices = Wizard.devices;
+        customSinks = Object.fromEntries(Wizard.customSinks.map(s => [s.name, s]));
+    `);
+
+    function open(editData) {
+        if (wizard) byId('wizardContent').innerHTML = Wizard.renderSinks();
+        else window.openRemapSinkModal(editData);
+    }
+    open();
+    const ids = wizard ? {
+        master: 'wizardRemapMaster', name: 'wizardRemapName', desc: 'wizardRemapDesc',
+        left: 'wizardRemapLeft', right: 'wizardRemapRight', mono: 'wizardOutputModeMono', channel: 'wizardRemapMono'
+    } : {
+        master: 'remapMasterDevice', name: 'remapSinkName', desc: 'remapSinkDesc',
+        left: 'leftChannel', right: 'rightChannel', mono: 'outputModeMono', channel: 'monoChannel'
+    };
+    const field = key => byId(ids[key]);
+    function change(key, value) {
+        const input = field(key);
+        input.value = value;
+        input.dispatchEvent(new window.Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    }
+    return { window, Wizard, byId, open, field, change };
+}
+
+for (const wizard of [false, true]) {
+    const ui = wizard ? 'wizard' : 'dialog';
+
+    test(`${ui}: waits for a master and follows both channel selectors`, async t => {
+        const { field, change } = await form(t, wizard);
+        change('master', '');
+        assert.equal(field('name').value, '');
+        assert.equal(field('desc').value, '');
+        change('master', 'dac');
+        assert.equal(field('name').value, 'USB_DAC_fl_fr');
+        assert.equal(field('desc').value, 'USB DAC Front Left Front Right');
+        change('left', 'rear-left');
+        assert.equal(field('name').value, 'USB_DAC_rl_fr');
+        change('right', 'rear-right');
+        assert.equal(field('name').value, 'USB_DAC_rl_rr');
+        assert.equal(field('desc').value, 'USB DAC Rear Left Rear Right');
+    });
+
+    test(`${ui}: preserves each edited field independently until reopened`, async t => {
+        const { field, change, open } = await form(t, wizard);
+        change('master', 'dac');
+        change('name', 'Kitchen');
+        change('left', 'rear-left');
+        assert.equal(field('name').value, 'Kitchen');
+        assert.equal(field('desc').value, 'USB DAC Rear Left Front Right');
+        open();
+        change('master', 'dac');
+        change('desc', 'My speakers');
+        change('right', 'rear-right');
+        assert.equal(field('name').value, 'USB_DAC_fl_rr');
+        assert.equal(field('desc').value, 'My speakers');
+        open();
+        change('master', 'dac');
+        assert.equal(field('desc').value, 'USB DAC Front Left Front Right');
+    });
+
+    test(`${ui}: avoids existing sink names`, async t => {
+        const sink = { id: 'USB_DAC_fl_fr', name: 'USB_DAC_fl_fr', type: 'remap' };
+        const { field, change } = await form(t, wizard, [device], [sink]);
+        change('master', 'dac');
+        assert.equal(field('name').value, 'USB_DAC_fl_fr_2');
+    });
+
+    test(`${ui}: long labels keep a valid channel suffix within API limits`, async t => {
+        const { field, change } = await form(t, wizard, [{ ...device, name: 'USB / DAC! '.repeat(30) }]);
+        change('master', 'dac');
+        assert.match(field('name').value, /^[a-zA-Z0-9_.-]{1,94}_fl_fr$/);
+        assert.ok(field('desc').value.length > 0 && field('desc').value.length <= 200);
+    });
+
+    test(`${ui}: duplicate master labels carry card numbers into the name`, async t => {
+        const { field, change } = await form(t, wizard, duplicates);
+        change('master', 'second');
+        assert.match(field('master').selectedOptions[0].text, /USB DAC \(card 5\)/);
+        assert.equal(field('name').value, 'USB_DAC_card_5_fl_fr');
+        assert.equal(field('desc').value, 'USB DAC (card 5) Front Left Front Right');
+    });
+
+    for (const mode of ['mono', 'stereo']) {
+        test(`${ui}: submits ${mode} without remixing`, async t => {
+            const { window, Wizard, field, change } = await form(t, wizard);
+            change('master', 'dac');
+            if (mode === 'mono') {
+                field('mono').click();
+                change('channel', 'rear-left');
+                assert.equal(field('name').value, 'USB_DAC_rl');
+                assert.equal(field('desc').value, 'USB DAC Rear Left');
+            }
+            const calls = [];
+            window.fetch = async (url, options) => {
+                calls.push({ url, ...options });
+                return { ok: true, json: async () => ({}) };
+            };
+            window.refreshSinks = window.refreshDevices = window.showAlert = () => {};
+            if (wizard) await Wizard.createRemapSink();
+            else await window.createRemapSink();
+            assert.equal(calls.length, 1);
+            assert.equal(calls[0].url, './api/sinks/remap');
+            assert.equal(calls[0].method, 'POST');
+            const body = JSON.parse(calls[0].body);
+            assert.equal(body.remix, false);
+            assert.equal(body.channels, mode === 'mono' ? 1 : 2);
+            assert.deepEqual(body.channelMappings.map(m => m.masterChannel),
+                mode === 'mono' ? ['rear-left'] : ['front-left', 'front-right']);
+        });
+    }
+}
+
+test('dialog: editing keeps the disabled name and existing description', async t => {
+    const { open, field, change } = await form(t, false);
+    open({ name: 'Kitchen', description: 'Existing speakers', masterSink: 'dac' });
+    change('right', 'rear-right');
+    assert.equal(field('name').disabled, true);
+    assert.equal(field('name').value, 'Kitchen');
+    assert.equal(field('desc').value, 'Existing speakers');
+});
+
+test('wizard: combine and identify distinguish identical cards', async t => {
+    const { Wizard, byId } = await form(t, true, duplicates);
+    assert.equal(byId('wizard-combine-dac').labels[0].textContent.trim(), 'USB DAC (card 2)');
+    byId('wizardContent').innerHTML = Wizard.renderIdentify();
+    assert.equal(byId('device-row-second').querySelector('h6').textContent.trim(), 'USB DAC (card 5)');
+});
