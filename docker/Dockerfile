@@ -32,6 +32,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libasound2t64 \
     libasound2-plugins \
     curl \
+    jq \
     libftdi1-2 \
     libusb-1.0-0 \
     libudev1 \
@@ -102,7 +103,11 @@ ENV ASPNETCORE_URLS=
 
 # Health check - verifies the API is responding
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-    CMD curl -f http://localhost:8096/api/health || exit 1
+    CMD port=${WEB_PORT:-8096}; \
+        if [ -f /data/options.json ] || [ -n "$SUPERVISOR_TOKEN" ]; then \
+            read -r port < /run/multiroom-ingress-port || exit 1; \
+        fi; \
+        curl -f "http://localhost:${port}/api/health" || exit 1
 
 # Entrypoint handles PulseAudio startup for Docker mode
 ENTRYPOINT ["/entrypoint.sh"]

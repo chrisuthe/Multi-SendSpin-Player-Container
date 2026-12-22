@@ -17,6 +17,30 @@ echo "========================================="
 if [ -f "/data/options.json" ] || [ -n "$SUPERVISOR_TOKEN" ]; then
     echo "Detected HAOS add-on mode - using system PulseAudio"
 
+    # Match Bashio: prefer the app socket, otherwise authenticate over TCP.
+    if [ -n "$SUPERVISOR_SOCKET" ]; then
+        supervisor_args=(--unix-socket "$SUPERVISOR_SOCKET")
+        auth_header=""
+    elif [ -n "$SUPERVISOR_TOKEN" ]; then
+        # Keep the token out of curl's command line.
+        supervisor_args=(-H @-)
+        auth_header="Authorization: Bearer $SUPERVISOR_TOKEN"
+    else
+        echo "Cannot read HAOS ingress port: missing Supervisor socket and token" >&2
+        exit 1
+    fi
+    # The dev image can run before the published manifest switches from fixed to dynamic ingress.
+    if ! info=$(curl -fsS --max-time 10 "${supervisor_args[@]}" http://supervisor/addons/self/info <<< "$auth_header") ||
+       ! WEB_PORT=$(jq -es 'select(length == 1) | .[0] | select(.result == "ok") |
+           .data.ingress_port | numbers | select(. == floor and . >= 1 and . <= 65535) | floor' <<< "$info"); then
+        echo "Cannot read a valid ingress port from Supervisor; refusing to start" >&2
+        exit 1
+    fi
+    export WEB_PORT
+    echo "HAOS ingress port: $WEB_PORT"
+    # Docker runs HEALTHCHECK separately, without this shell's exports.
+    echo "$WEB_PORT" > /run/multiroom-ingress-port
+
     # Read options from HAOS options.json and export as environment variables
     if [ -f "/data/options.json" ]; then
         # Log level
