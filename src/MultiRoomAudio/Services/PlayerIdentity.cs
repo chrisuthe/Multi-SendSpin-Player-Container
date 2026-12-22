@@ -9,6 +9,9 @@ internal static class PlayerIdentity
 
     internal static (SendspinIdentity Identity, FilePairingRecordStore Pairings) Open(string configPath, Guid id)
     {
+        if (id == Guid.Empty)
+            throw new ArgumentException("Cannot persist the Sendspin identity. Check players.yaml permissions and restart.");
+
         var path = DirectoryFor(configPath, id);
         if (OperatingSystem.IsWindows())
             Directory.CreateDirectory(path);
@@ -21,6 +24,9 @@ internal static class PlayerIdentity
 
     internal static void Delete(string configPath, Guid id)
     {
+        if (id == Guid.Empty)
+            return;
+
         var path = DirectoryFor(configPath, id);
         if (Directory.Exists(path))
             Directory.Delete(path, recursive: true);

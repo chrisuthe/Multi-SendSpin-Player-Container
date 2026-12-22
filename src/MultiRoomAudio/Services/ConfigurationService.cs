@@ -280,7 +280,7 @@ public class ConfigurationService
             return;
         }
 
-        var identitiesChanged = false;
+        var migratedIdentities = new List<PlayerConfiguration>();
         // Process the data under write lock (since we're updating _players)
         _lock.EnterWriteLock();
         try
@@ -311,7 +311,7 @@ public class ConfigurationService
                 {
                     config.IdentityId = Guid.NewGuid();
                     identities.Add(config.IdentityId);
-                    identitiesChanged = true;
+                    migratedIdentities.Add(config);
                 }
             }
 
@@ -342,8 +342,13 @@ public class ConfigurationService
         {
             _lock.ExitWriteLock();
         }
-        if (identitiesChanged)
-            Save();
+
+        // Never let a player announce a key whose storage location would be lost on restart.
+        if (migratedIdentities.Count > 0 && !Save())
+        {
+            foreach (var config in migratedIdentities)
+                config.IdentityId = Guid.Empty;
+        }
     }
 
     /// <summary>

@@ -11,6 +11,13 @@ public sealed class PlayerIdentityTests : IDisposable
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
 
     [Fact]
+    public void MissingStorageId_CannotCreateASharedIdentity()
+    {
+        Assert.Throws<ArgumentException>(() => PlayerIdentity.Open(_root.FullName, Guid.Empty));
+        Assert.Empty(_root.GetFileSystemInfos());
+    }
+
+    [Fact]
     public void LegacyPlayers_KeepSeparateCredentialsAcrossRenameAndRestart_UntilDeleted()
     {
         var env = TriggerTestHarness.CreateEnvironment(_root.FullName);

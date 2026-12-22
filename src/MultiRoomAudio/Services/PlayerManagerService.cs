@@ -924,7 +924,13 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
                     AdvertisedFormat = request.AdvertisedFormat
                 };
                 _config.SetPlayer(request.Name, persistConfig);
-                _config.Save();
+                if (!_config.Save())
+                {
+                    await RemoveAndDisposePlayerAsync(request.Name);
+                    if (!existingId.HasValue)
+                        _config.DeletePlayer(request.Name);
+                    throw new IOException("Cannot persist the player identity. Check players.yaml permissions.");
+                }
                 _logger.LogDebug("Persisted configuration for player '{Name}'", request.Name);
             }
 
