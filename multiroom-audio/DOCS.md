@@ -239,9 +239,9 @@ detected:
 
 ### Local GPIO (Raspberry Pi)
 
-The add-on requests `/dev/gpiochip0` and `/dev/gpiochip4` when present.
-Leave protection enabled. The header chip is identified by label, including
-RP1 on Pi 5. In standalone Docker, use `gpiodetect` and pass the matching
+The add-on uses `gpio: true` to request GPIO access where available.
+Leave protection enabled. The app skips unreadable chips and identifies
+the header by label, including RP1 on Pi 5. In standalone Docker, use `gpiodetect` and pass the matching
 `--device /dev/gpiochipN` instead. Physical GPIO operation is unverified.
 
 Choose **Add Local GPIO** in 12V Triggers. Enter distinct BCM line numbers

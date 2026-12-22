@@ -27,8 +27,9 @@ boot and when the process releases the lines. Real GPIO hardware has not been te
    or `pinctrl-bcm2711` / `pinctrl-bcm2835` on earlier models.
 2. In Docker add `--device /dev/gpiochipN`, replacing N with that chip number
    (for example `--device /dev/gpiochip4`). Keep the same number inside the
-   container. No `--privileged` flag is needed. The Home Assistant add-on requests
-   `/dev/gpiochip0` and `/dev/gpiochip4` when present, with protection enabled.
+   container. No `--privileged` flag is needed. The Home Assistant add-on uses
+   `gpio: true` for detected GPIO devices with protection enabled. Each chip
+   is checked separately; inaccessible chips are skipped and aliases count once.
 3. Enable 12V Triggers and click **Add Local GPIO**. Enter up to 16 distinct BCM
    line numbers (0–27), not connector positions. `17,27,22` maps channel 1 to
    GPIO17, channel 2 to GPIO27 and channel 3 to GPIO22. Avoid reserved or busy

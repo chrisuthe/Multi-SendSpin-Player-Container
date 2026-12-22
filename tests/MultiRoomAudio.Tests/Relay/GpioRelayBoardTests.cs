@@ -7,6 +7,26 @@ namespace MultiRoomAudio.Tests.Relay;
 
 public class GpioRelayBoardTests
 {
+    [Fact]
+    public void SkipsUnreadableChipsAndNonHeaderLabels()
+    {
+        var selected = GpioOutputs.FindHeader(["/dev/gpiochip0", "/dev/gpiochip1", "/dev/gpiochip4"], number => number switch
+        {
+            0 => throw new IOException("Permission denied"),
+            1 => ("gpiochip1", "raspberrypi-exp-gpio"),
+            _ => ("gpiochip4", "pinctrl-rp1")
+        });
+        Assert.Equal(4, selected);
+    }
+
+    [Fact]
+    public void AliasesAreOneChipButDistinctHeadersAreAmbiguous()
+    {
+        string[] paths = ["/dev/gpiochip0", "/dev/gpiochip4"];
+        Assert.Equal(0, GpioOutputs.FindHeader(paths, _ => ("gpiochip0", "pinctrl-rp1")));
+        Assert.Throws<IOException>(() => GpioOutputs.FindHeader(paths, n => ($"gpiochip{n}", "pinctrl-rp1")));
+    }
+
     private sealed class Outputs : IGpioOutputs
     {
         public List<(int Line, bool High)> Opens { get; } = [];

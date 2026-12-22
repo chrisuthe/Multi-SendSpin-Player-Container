@@ -17,11 +17,9 @@ host_network: true
 udev: true
 uart: true
 usb: true
+gpio: true
 # Explicit device mapping for audio access
 devices:
-  # Raspberry Pi header (RP1 used chip 4 on earlier Pi 5 kernels).
-  - "/dev/gpiochip0"
-  - "/dev/gpiochip4"
   - "/dev/snd:/dev/snd"
   - "/proc/asound:/host/asound:ro"
 

@@ -465,7 +465,9 @@ The trigger system supports USB relay boards and manually added Local GPIO board
 
 `GPIO:` boards store ordered BCM offsets and shared polarity under `gpio.lines`
 and `gpio.active_low` in `triggers.yaml`. `GpioRelayBoard` selects the Pi header
-by chip label (RP1 on Pi 5), not chip number. Keep `System.Device.Gpio`'s
+by chip label (RP1 on Pi 5), not chip number. Probe each chip separately and
+deduplicate by kernel name. Never call `GetAvailableChips` or `GetChipInfo`:
+the v1 iterator can crash on an inaccessible chip. Keep `System.Device.Gpio`'s
 `LibGpiodDriver` and `libgpiod.so.2` paired: the output request must include
 the inactive level, not write it afterward. The mock factory never opens pins.
 

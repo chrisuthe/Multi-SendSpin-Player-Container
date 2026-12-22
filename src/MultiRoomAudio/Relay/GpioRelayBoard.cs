@@ -1,5 +1,6 @@
 using System.Device.Gpio;
 using System.Device.Gpio.Drivers;
+using System.Runtime.InteropServices;
 using MultiRoomAudio.Models;
 
 namespace MultiRoomAudio.Relay;
@@ -14,17 +15,74 @@ internal sealed class GpioOutputs(GpioController controller) : IGpioOutputs
 {
     internal static IGpioOutputs Create()
     {
-        if (!OperatingSystem.IsLinux() || !Directory.EnumerateFiles("/dev", "gpiochip*").Any())
-            throw new IOException("No /dev/gpiochip device found. Map the Raspberry Pi header chip into the container.");
+        if (!OperatingSystem.IsLinux())
+            throw new PlatformNotSupportedException("Local GPIO requires Linux.");
 
-        var chips = LibGpiodDriver.GetAvailableChips()
-            .Where(c => c.Label is "pinctrl-rp1" or "pinctrl-bcm2711" or "pinctrl-bcm2835")
-            .ToArray();
-        if (chips.Length != 1)
-            throw new IOException("Cannot identify a unique Pi header chip. Check /dev/gpiochip permissions and mapping.");
-
-        return new GpioOutputs(new GpioController(new LibGpiodDriver(chips[0].Id)));
+        var chip = FindHeader(Directory.EnumerateFiles("/dev", "gpiochip*"), Probe);
+        return new GpioOutputs(new GpioController(new LibGpiodDriver(chip)));
     }
+
+    internal static int FindHeader(IEnumerable<string> paths, Func<int, (string? Name, string? Label)> probe)
+    {
+        int? selected = null;
+        string? name = null;
+        string? failure = null;
+        foreach (var path in paths)
+        {
+            if (!int.TryParse(Path.GetFileName(path).AsSpan("gpiochip".Length), out var number) || number < 0)
+                continue;
+
+            (string? Name, string? Label) chip;
+            try
+            {
+                chip = probe(number);
+            }
+            catch (IOException ex)
+            {
+                failure ??= $"{path}: {ex.Message}";
+                continue;
+            }
+
+            if (chip.Name == null || chip.Label is not ("pinctrl-rp1" or "pinctrl-bcm2711" or "pinctrl-bcm2835"))
+                continue;
+
+            // The same kernel chip may appear as both gpiochip0 and gpiochip4.
+            if (name != null && name != chip.Name)
+                throw new IOException("Multiple Raspberry Pi header chips found. Map only the header chip.");
+            name = chip.Name;
+            selected ??= number;
+        }
+
+        return selected ?? throw new IOException(failure ?? "No Raspberry Pi header chip found under /dev/gpiochip*.");
+    }
+
+    // The v1 managed iterator can dereference a null native handle if any chip is inaccessible.
+    private static (string? Name, string? Label) Probe(int number)
+    {
+        var chip = gpiod_chip_open_by_number(number);
+        if (chip == IntPtr.Zero)
+            throw new IOException(Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError()));
+        try
+        {
+            return (Marshal.PtrToStringUTF8(gpiod_chip_name(chip)), Marshal.PtrToStringUTF8(gpiod_chip_label(chip)));
+        }
+        finally
+        {
+            gpiod_chip_close(chip);
+        }
+    }
+
+    [DllImport("libgpiod.so.2", SetLastError = true)]
+    private static extern IntPtr gpiod_chip_open_by_number(int number);
+
+    [DllImport("libgpiod.so.2")]
+    private static extern IntPtr gpiod_chip_name(IntPtr chip);
+
+    [DllImport("libgpiod.so.2")]
+    private static extern IntPtr gpiod_chip_label(IntPtr chip);
+
+    [DllImport("libgpiod.so.2")]
+    private static extern void gpiod_chip_close(IntPtr chip);
 
     public void OpenOutput(int line, bool high) =>
         controller.OpenPin(line, PinMode.Output, high ? PinValue.High : PinValue.Low);
