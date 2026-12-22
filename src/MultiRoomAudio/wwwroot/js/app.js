@@ -5010,7 +5010,7 @@ function renderTriggers() {
                         </div>
                     </td>
                     <td>
-                        <div class="input-group input-group-sm">
+                        <div class="input-group input-group-sm" style="min-width: 7rem;">
                             <input type="number" class="form-control"
                                    id="trigger-delay-${boardIdSafe}-${trigger.channel}"
                                    value="${trigger.offDelaySeconds}"
