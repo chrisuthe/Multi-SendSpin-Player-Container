@@ -409,7 +409,8 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         int RetryCount = 0,
         DateTime? NextRetryTime = null,
         bool WasUserStopped = false,
-        bool MdnsOnly = false
+        bool MdnsOnly = false,
+        PlayerContext? HandshakePlayer = null
     );
 
     /// <summary>
@@ -1685,10 +1686,16 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         if (!_players.TryGetValue(name, out var context))
             return false;
 
-        // Mark as user-stopped to prevent auto-reconnection
-        if (_pendingReconnections.TryGetValue(name, out var reconnectState))
+        // Cancel first so an in-flight handshake cannot schedule another retry.
+        context.Cts.Cancel();
+        if (context.IncompatibleServer)
         {
-            _pendingReconnections[name] = reconnectState with { WasUserStopped = true };
+            RemoveFromReconnectionQueue(name);
+            context.ErrorMessage = null;
+        }
+        else if (_pendingReconnections.TryGetValue(name, out var reconnectState))
+        {
+            _pendingReconnections.TryUpdate(name, reconnectState with { WasUserStopped = true }, reconnectState);
         }
 
         // Already stopped?
@@ -1710,7 +1717,6 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
         try
         {
-            context.Cts.Cancel();
             context.State = Models.PlayerState.Stopped;
 
             // Stop pipeline and disconnect, but don't remove from dictionary
@@ -1761,6 +1767,9 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
         if (!_players.TryRemove(name, out var context))
             return false;
+
+        if (context.IncompatibleServer)
+            RemoveFromReconnectionQueue(name);
 
         _logger.LogInformation("Removing and disposing player '{Name}'", name);
 
@@ -1972,6 +1981,8 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             // Add with new name - this will succeed since we verified
             // newName doesn't exist and we hold the lock
             _players[newName] = context;
+            if (context.IncompatibleServer && _pendingReconnections.TryRemove(currentName, out var retry))
+                _pendingReconnections[newName] = retry;
         }
 
         // Config update and broadcast can happen outside lock (I/O operations)
@@ -2064,23 +2075,47 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         }
     }
 
+    private static readonly TimeSpan HandshakeRetryInterval = TimeSpan.FromMinutes(1);
+
+    internal static bool ShouldRetryHandshakeSlowly(HandshakeFailureKind kind, CancellationToken ct) =>
+        !ct.IsCancellationRequested && kind is (HandshakeFailureKind.LegacyServer
+            or HandshakeFailureKind.ServerError or HandshakeFailureKind.HandshakeRejected);
+
     private async Task<bool> TryHandshakeAsync(PlayerContext context, Uri server, CancellationToken ct)
     {
         try
         {
             await context.Client.ConnectAsync(server, ct);
+            ct.ThrowIfCancellationRequested();
+            if (context.IncompatibleServer)
+            {
+                RemoveFromReconnectionQueue(context.Config.Name);
+                context.IncompatibleServer = false;
+                context.ErrorMessage = null;
+            }
             return true;
         }
-        catch (SendspinHandshakeException ex) when (ex.Kind is HandshakeFailureKind.LegacyServer
-            or HandshakeFailureKind.ServerError or HandshakeFailureKind.HandshakeRejected)
+        catch (SendspinHandshakeException ex) when (ShouldRetryHandshakeSlowly(ex.Kind, ct))
         {
+            var name = context.Config.Name;
+            if (context.IncompatibleServer)
+                return false; // Already scheduled by the retry loop.
+
             context.IncompatibleServer = true;
             context.DisconnectedAt = null;
-            context.ErrorMessage = "Sendspin handshake failed. Requires Music Assistant 2.11.0 or later " +
-                "(aiosendspin 10.0.0+). Check the server version and restart this player.";
+            context.ErrorMessage = "Sendspin handshake failed. Requires Music Assistant 2.10.7 or later " +
+                "(aiosendspin 10.0.0+). Retrying automatically every minute.";
             context.State = Models.PlayerState.Error;
-            _pendingReconnections.TryRemove(context.Config.Name, out _);
-            _logger.LogWarning("Player '{Name}': {Error} ({Kind})", context.Config.Name, context.ErrorMessage, ex.Kind);
+            var config = _config.GetPlayer(name) ?? new PlayerConfiguration { Name = name };
+            var retry = new ReconnectionState(config, NextRetryTime: DateTime.UtcNow + HandshakeRetryInterval,
+                HandshakePlayer: context);
+            _pendingReconnections[name] = retry;
+            if (ct.IsCancellationRequested)
+            {
+                _pendingReconnections.TryRemove(new(name, retry));
+                return false;
+            }
+            _logger.LogWarning("Player '{Name}': {Error} ({Kind})", name, context.ErrorMessage, ex.Kind);
             _ = BroadcastStatusAsync();
             return false;
         }
@@ -2090,8 +2125,11 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
     {
         try
         {
-            context.State = Models.PlayerState.Starting;
-            _ = BroadcastStatusAsync();
+            if (!context.IncompatibleServer)
+            {
+                context.State = Models.PlayerState.Starting;
+                _ = BroadcastStatusAsync();
+            }
 
             // Discover server if URL not provided
             Uri? serverUri = null;
@@ -2106,8 +2144,11 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             }
 
             // Connect
-            context.State = Models.PlayerState.Connecting;
-            _ = BroadcastStatusAsync();
+            if (!context.IncompatibleServer)
+            {
+                context.State = Models.PlayerState.Connecting;
+                _ = BroadcastStatusAsync();
+            }
 
             if (!await TryHandshakeAsync(context, serverUri!, ct))
                 return;
@@ -2133,6 +2174,9 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         }
         catch (Exception ex)
         {
+            if (ct.IsCancellationRequested || context.IncompatibleServer)
+                return;
+
             if (ex is TimeoutException or InvalidOperationException)
             {
                 _logger.LogWarning("Player '{Name}' could not find server: {Message}", name, ex.Message);
@@ -3171,7 +3215,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
         // During reconnection, override transitional/error states so the UI doesn't flicker
         var displayState = context.State;
-        if (isPendingReconnection && !reconnectState!.WasUserStopped &&
+        if (isPendingReconnection && !context.IncompatibleServer && !reconnectState!.WasUserStopped &&
             displayState is Models.PlayerState.Starting or Models.PlayerState.Connecting
                         or Models.PlayerState.Created or Models.PlayerState.Error
                         or Models.PlayerState.Stopped)
@@ -3682,11 +3726,14 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         // After mDNS discovery, if connection still fails, normal backoff retries kick in.
         foreach (var kvp in _pendingReconnections)
         {
-            _pendingReconnections[kvp.Key] = kvp.Value with
+            if (kvp.Value.HandshakePlayer != null)
+                continue;
+
+            _pendingReconnections.TryUpdate(kvp.Key, kvp.Value with
             {
                 NextRetryTime = DateTime.UtcNow,
                 MdnsOnly = false
-            };
+            }, kvp.Value);
         }
 
         // Wake the reconnection loop immediately instead of waiting for the 1s poll
@@ -3786,6 +3833,19 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
     /// </summary>
     private async Task TryReconnectPlayerAsync(string name, ReconnectionState state, CancellationToken ct)
     {
+        // Keep the failed player visible and stoppable while probing for a server upgrade.
+        if (state.HandshakePlayer is { } context)
+        {
+            var next = state with
+            {
+                RetryCount = state.RetryCount + 1,
+                NextRetryTime = DateTime.UtcNow + HandshakeRetryInterval
+            };
+            if (_pendingReconnections.TryUpdate(name, next, state) && !context.Cts.IsCancellationRequested)
+                await ConnectPlayerAsync(name, context, context.Cts.Token);
+            return;
+        }
+
         _logger.LogInformation("Attempting to reconnect player '{Name}' (attempt {Attempt})",
             name, state.RetryCount);
 
