@@ -1,5 +1,6 @@
 using MultiRoomAudio.Audio;
 using MultiRoomAudio.Models;
+using MultiRoomAudio.Services;
 using Sendspin.SDK.Models;
 using Xunit;
 
@@ -50,6 +51,66 @@ public class AudioFormatCatalogTests
         Caps([44100, 48000, 88200, 96000, 176400, 192000], [16, 24, 32]);
 
     // --- Capability source ------------------------------------------------------------------
+
+    private static CustomSinkResponse Remap(string name, string? master) =>
+        new(name, CustomSinkType.Remap, CustomSinkState.Loaded, null, 1, name, null,
+            DateTime.UnixEpoch, MasterSink: master);
+
+    [Theory]
+    [InlineData(192000, 32, false)]
+    [InlineData(48000, 16, false)]
+    [InlineData(192000, 32, true)]
+    public void Remap_UsesMasterFormatsButStaysStereo(int rate, int depth, bool nested)
+    {
+        var card = Device(Caps([44100, rate], [depth]) with { MaxChannels = 8 })
+            with { CapabilitySource = CapabilitySource.Alsa };
+        var sink = Remap("room", nested ? "parent" : card.Id);
+        var result = DeviceMatchingService.WithSinkCapabilities(Device(null), sink,
+            id => id == "parent" ? Remap(id, card.Id) : null,
+            id => id == card.Id ? card : null);
+
+        var expected = $"pcm-{rate}-{depth}";
+        Assert.Equal(expected, AudioFormatCatalog.GetDefaultFormatId(result.Capabilities));
+        Assert.Equal(expected, AudioFormatCatalog.ToFormatId(Advertise(result.Capabilities, null)[0]));
+        Assert.Equal(2, result.Capabilities!.MaxChannels);
+        Assert.All(AudioFormatCatalog.BuildFormats(result.Capabilities), f => Assert.Equal(2, f.Channels));
+        Assert.Equal(card.Capabilities!.SupportedSampleRates, result.Capabilities.SupportedSampleRates);
+        Assert.Equal(card.Capabilities.SupportedBitDepths, result.Capabilities.SupportedBitDepths);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("missing")]
+    [InlineData("unprobed")]
+    [InlineData("inferred")]
+    [InlineData("synthetic")]
+    [InlineData("loop")]
+    public void Remap_UsesSafeDefaultWithoutProbedMaster(string? master)
+    {
+        var result = DeviceMatchingService.WithSinkCapabilities(Device(null), Remap("room", master),
+            id => id == "loop" ? Remap(id, "room") : null,
+            id => id switch
+            {
+                "missing" => null,
+                "unprobed" => Device(null),
+                "inferred" => Device(HiResDac()) with { CapabilitySource = CapabilitySource.PulseAudioMax },
+                "synthetic" => Device(HiResDac() with { HasSyntheticRates = true }),
+                _ => throw new InvalidOperationException("Unexpected hardware lookup")
+            });
+
+        Assert.Equal(48000, Advertise(result.Capabilities, null)[0].SampleRate);
+        Assert.True(result.Capabilities!.HasSyntheticRates);
+    }
+
+    [Fact]
+    public void Combine_DoesNotAdoptMemberRates()
+    {
+        var combine = Remap("group", null) with { Type = CustomSinkType.Combine, Slaves = ["a", "b"] };
+        var result = DeviceMatchingService.WithSinkCapabilities(Device(HiResDac()), combine,
+            _ => null, _ => Device(HiResDac()));
+
+        Assert.Equal(48000, Advertise(result.Capabilities, null)[0].SampleRate);
+    }
 
     [Fact]
     public void CapabilitiesFor_PrefersTheDevicesOwnCapabilitiesOverTheBackendProbe()

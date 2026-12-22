@@ -118,13 +118,13 @@ public static class DevicesEndpoint
         .WithDescription("Get details of a specific audio device");
 
         // GET /api/devices/{id}/capabilities - Get device audio capabilities
-        group.MapGet("/{id}/capabilities", (string id, BackendFactory backendFactory, ILoggerFactory loggerFactory) =>
+        group.MapGet("/{id}/capabilities", (string id, DeviceMatchingService matchingService, ILoggerFactory loggerFactory) =>
         {
             var logger = loggerFactory.CreateLogger("DevicesEndpoint");
             logger.LogDebug("API: GET /api/devices/{DeviceId}/capabilities", id);
             return ApiExceptionHandler.Execute(() =>
             {
-                var capabilities = backendFactory.GetDeviceCapabilities(id);
+                var capabilities = matchingService.GetFormatCapabilities(id);
                 if (capabilities == null)
                 {
                     logger.LogDebug("Could not query capabilities for device {DeviceId}", id);

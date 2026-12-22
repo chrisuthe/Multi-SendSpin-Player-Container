@@ -249,7 +249,10 @@ new ErrorResponse(false, "Error message")
   16 (`BitDepth = (f.BitDepth ?? 16)`), which is what silently truncated hi-res streams.
   Opus has no depth — the spec ignores it for that codec.
 - **Default anchor: stereo PCM at the highest supported rate up to 192 kHz and best depth.**
-  Unknown or synthetic rate tables default to 48 kHz. Buffer RAM scales with rate
+  Remaps follow their master chain to the probed hardware rates and depths, still in stereo.
+  Missing, cyclic or unprobed masters default to 48 kHz, as do combine sinks because their
+  members can differ. Never treat PulseAudio's inferred maximum as a remap hardware probe.
+  Buffer RAM scales with rate
   (~11.5 MB per player at 48 kHz, ~23 MB at 96 kHz, ~46 MB at 192 kHz at `BUFFER_SECONDS=30`).
   Select FLAC 48 kHz under Audio format to reduce memory and network use.
 - **Preference strings** persisted in `players.yaml`: `codec-rate` (`"flac-48000"` — depth
