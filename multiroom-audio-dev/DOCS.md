@@ -1,10 +1,11 @@
 # Multi-Room Audio (Dev)
 
 <!-- VERSION_INFO_START -->
-## Development Build: sha-3209555
+## Development Build: sha-dcfdb7c
 
 **Current Dev Build Changes** (recent)
 
+- feat!: migrate to SendSpin.SDK 10.1 with persistent player identities (#318)
 - feat: create the stereo remap sinks for a multichannel card in one step (#319)
 - feat: default to PCM up to 192 kHz and surface the audio format setting (#315)
 - feat: add per-channel on-delay to 12V triggers (#316)
@@ -14,7 +15,6 @@
 - fix: keep trigger off-delay values readable (#311)
 - fix: keep mono remap sinks on their selected channels (#310)
 - chore: move to .NET 11 and update dependencies (#313)
-- fix: let the audio pipeline own player volume (#309)
 
 > WARNING: This is a development build. For stable releases, use the stable add-on.
 <!-- VERSION_INFO_END -->
