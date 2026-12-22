@@ -153,6 +153,7 @@ const Wizard = {
                     description: s.description,
                     slaves: s.slaves || [],
                     masterSink: s.masterSink || null,
+                    channelMappings: s.channelMappings,
                     maxChannels: 2,
                     defaultSampleRate: 48000
                 }));
@@ -836,7 +837,7 @@ const Wizard = {
                                         <div class="mb-3">
                                             <label class="form-label">Master Device <span class="text-danger">*</span></label>
                                             <select class="form-select" id="wizardRemapMaster"
-                                                    onchange="Wizard.updateRemapChannels()">
+                                                    onchange="Wizard.updateRemapChannels(); Wizard.updateBasicRemaps()">
                                                 <option value="">Select a device...</option>
                                                 ${deviceOptions}
                                             </select>
@@ -858,6 +859,7 @@ const Wizard = {
                                     </div>
                                 </div>
 
+                                <div id="wizardBasicRemaps"></div>
                                 <div id="wizardRemapError" class="alert alert-danger d-none mb-3"></div>
                                 <div id="wizardRemapSuccess" class="alert alert-success d-none mb-3"></div>
 
@@ -876,6 +878,22 @@ const Wizard = {
                 </div>
             </div>
         `;
+    },
+
+    updateBasicRemaps() {
+        const select = document.getElementById('wizardRemapMaster');
+        if (!select) return;
+        const master = this.devices.find(d => d.id === select.value);
+        const pairs = basicRemapPairs(master, select.selectedOptions[0]?.dataset.label, this.customSinks, this.devices);
+        renderBasicRemaps(document.getElementById('wizardBasicRemaps'), pairs, created => {
+            for (const sink of created) {
+                this.customSinks.push({
+                    ...sink, id: sink.name, type: 'remap', slaves: [], maxChannels: 2, defaultSampleRate: 48000
+                });
+            }
+            this.updateSinksList();
+            this.autofillRemapNaming();
+        });
     },
 
     // Update channel options based on selected master device and output mode
@@ -1145,6 +1163,7 @@ const Wizard = {
                 description: description,
                 slaves: [],
                 masterSink: masterSink,
+                channelMappings,
                 maxChannels: isMono ? 1 : 2,
                 defaultSampleRate: 48000
             });
@@ -1155,6 +1174,7 @@ const Wizard = {
             nameInput.value = '';
             descInput.value = '';
             masterSelect.value = '';
+            this.updateBasicRemaps();
             this.remapNameEdited = false;
             this.remapDescEdited = false;
 
@@ -1220,6 +1240,7 @@ const Wizard = {
             this.customSinks = this.customSinks.filter(s => s.id !== sinkId);
             this.updateSinksList();
         }
+        this.updateBasicRemaps();
     },
 
     // Step 4: Create Players

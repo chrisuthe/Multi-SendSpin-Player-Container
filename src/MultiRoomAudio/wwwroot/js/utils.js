@@ -163,6 +163,100 @@ function buildRemapSinkDefaults(masterLabel, channels, existingNames = []) {
     return { name, description };
 }
 
+function basicRemapPairs(master, label, sinks, devices) {
+    if (!master || master.maxChannels <= 2 || !(master.channelMap?.length > 2)) return [];
+
+    const taken = [...sinks.map(s => s.name), ...devices.map(d => d.id)];
+    return [
+        ['front-left', 'front-right'],
+        ['front-center', 'lfe'],
+        ['rear-left', 'rear-right'],
+        ['side-left', 'side-right']
+    ].filter(pair => pair.every(ch => master.channelMap.includes(ch))).map(pair => {
+        const existing = sinks.find(s => s.masterSink === master.id && s.channelMappings?.length === 2 &&
+            pair.every(ch => s.channelMappings.some(m => m.masterChannel === ch)));
+        const channelMappings = pair.map((masterChannel, i) => ({
+            outputChannel: i === 0 ? 'front-left' : 'front-right', masterChannel
+        }));
+        return {
+            existing,
+            request: {
+                ...buildRemapSinkDefaults(label, pair, taken),
+                masterSink: master.id, channels: 2, channelMappings, remix: false
+            }
+        };
+    });
+}
+
+function renderBasicRemaps(container, pairs, onCreated) {
+    container.replaceChildren();
+    if (!pairs.length) return;
+
+    const group = document.createElement('fieldset');
+    group.className = 'border rounded p-3 my-3';
+    const legend = document.createElement('legend');
+    legend.className = 'fs-6';
+    legend.textContent = 'Quick setup: one stereo sink per pair';
+    group.append(legend);
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-outline-primary mt-2';
+    button.textContent = 'Create selected pairs';
+    const status = document.createElement('div');
+    status.setAttribute('role', 'status');
+    status.className = 'text-break mt-2';
+    const rows = pairs.map(({ request, existing }) => {
+        const row = document.createElement('label');
+        row.className = 'd-block text-break mb-1';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.className = 'form-check-input me-2';
+        input.checked = !existing;
+        input.disabled = !!existing;
+        const channels = request.channelMappings.map(m => REMAP_CHANNEL_INFO[m.masterChannel].label);
+        row.append(input, `${channels.join(' / ')}: `, existing ? `${existing.name} (already set up)` : request.name);
+        group.append(row);
+        return { input, request, row };
+    });
+    const selected = () => rows.filter(r => r.input.checked && !r.input.disabled);
+    const updateButton = () => { button.disabled = !selected().length; };
+    group.onchange = updateButton;
+    updateButton();
+    button.onclick = async () => {
+        group.disabled = true;
+        status.textContent = 'Creating sinks...';
+        const created = [];
+        const failed = [];
+        for (const { input, request, row } of selected()) {
+            try {
+                const response = await fetch('./api/sinks/remap', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(request)
+                });
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.message || error.detail || response.statusText);
+                }
+                created.push(request);
+                input.checked = false;
+                input.disabled = true;
+                row.append(' (already set up)');
+            } catch (error) {
+                failed.push(`${request.name}: ${error.message}`);
+            }
+        }
+        status.classList.toggle('text-danger', failed.length > 0);
+        status.textContent = `Created ${created.length} sinks.` + (failed.length ? ` Failed: ${failed.join('; ')}` : '');
+        group.disabled = false;
+        updateButton();
+        if (created.length) await onCreated(created);
+    };
+    group.append(button, status);
+    container.append(group);
+}
+
 // ========== Duplicate Device Disambiguation ==========
 
 // Build a label function that appends "(card N)" only to labels shared by more than one

@@ -298,7 +298,13 @@ public class MockAudioBackend : IBackend
                     BluetoothMac: config.BluetoothMac,
                     BluetoothCodec: config.BluetoothCodec
                 ),
-                CardIndex: config.CardIndex
+                CardIndex: config.CardIndex,
+                ChannelMap: channelCount switch
+                {
+                    8 => ["front-left", "front-right", "rear-left", "rear-right", "front-center", "lfe", "side-left", "side-right"],
+                    6 => ["front-left", "front-right", "rear-left", "rear-right", "front-center", "lfe"],
+                    _ => null
+                }
             );
         }).ToList();
     }

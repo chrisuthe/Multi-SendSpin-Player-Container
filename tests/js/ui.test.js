@@ -50,6 +50,18 @@ test('off delay clamps numeric input and falls back to the saved delay or 60', a
 
 const device = { id: 'dac', name: 'USB DAC', cardIndex: 2, maxChannels: 8, defaultSampleRate: 48000 };
 const duplicates = [device, { ...device, id: 'second', cardIndex: 5 }];
+const surround = ['front-left', 'front-right', 'rear-left', 'rear-right', 'front-center', 'lfe', 'side-left', 'side-right'];
+
+test('basic remaps require complete pairs in the actual multichannel map', async t => {
+    const { basicRemapPairs } = await loadUI(t);
+    const names = (channelMap, maxChannels = channelMap?.length) => Array.from(
+        basicRemapPairs({ ...device, channelMap, maxChannels }, 'DAC', [], []), p => p.request.name);
+    assert.deepEqual(names(surround), ['DAC_fl_fr', 'DAC_fc_lfe', 'DAC_rl_rr', 'DAC_sl_sr']);
+    assert.deepEqual(names(surround.slice(0, 6)), ['DAC_fl_fr', 'DAC_fc_lfe', 'DAC_rl_rr']);
+    assert.deepEqual(names(surround.slice(0, 2)), []);
+    assert.deepEqual(names(null, 8), []);
+    assert.deepEqual(names(['front-left', 'side-right', 'side-left', 'lfe'], 8), ['DAC_sl_sr']);
+});
 
 async function form(t, wizard, devices = [device], sinks = []) {
     const window = await loadUI(t);
@@ -86,6 +98,43 @@ async function form(t, wizard, devices = [device], sinks = []) {
 
 for (const wizard of [false, true]) {
     const ui = wizard ? 'wizard' : 'dialog';
+
+    test(`${ui}: skips existing pairs by master, keeps successes and retries only failures`, async t => {
+        const channelMappings = [{ masterChannel: 'front-right' }, { masterChannel: 'front-left' }];
+        const { byId, window, change } = await form(t, wizard, [{ ...device, channelMap: surround }], [
+            { id: 'Office', name: 'Office', masterSink: 'dac', channelMappings, type: 'remap' },
+            { id: 'USB_DAC_rl_rr', name: 'USB_DAC_rl_rr', masterSink: 'other', type: 'remap',
+                channelMappings: [{ masterChannel: 'rear-left' }, { masterChannel: 'rear-right' }] }
+        ]);
+        const sent = [];
+        window.refreshDevices = async () => {};
+        window.fetch = async (url, options) => {
+            assert.equal(url, './api/sinks/remap');
+            sent.push(JSON.parse(options.body));
+            return { ok: sent.length !== 1, json: async () => ({ message: 'busy' }) };
+        };
+        change('master', 'dac');
+        const panel = byId(wizard ? 'wizardBasicRemaps' : 'basicRemaps');
+        const inputs = panel.querySelectorAll('input');
+        assert.ok(inputs[0].disabled);
+        assert.match(panel.textContent, /Office \(already set up\)/);
+        inputs[3].click();
+        const button = panel.querySelector('button');
+        await button.onclick();
+        assert.deepEqual(sent.map(s => s.name), ['USB_DAC_fc_lfe', 'USB_DAC_rl_rr_2']);
+        assert.ok(sent.every(s => s.remix === false && s.channels === 2 && s.masterSink === 'dac'));
+        assert.deepEqual(sent[0].channelMappings, [
+            { outputChannel: 'front-left', masterChannel: 'front-center' },
+            { outputChannel: 'front-right', masterChannel: 'lfe' }
+        ]);
+        assert.match(panel.textContent, /Failed: USB_DAC_fc_lfe: busy/);
+        await button.onclick();
+        assert.equal(sent.length, 3);
+        assert.equal(sent[2].name, 'USB_DAC_fc_lfe');
+        assert.ok(button.disabled);
+        change('master', 'dac');
+        assert.equal(panel.querySelectorAll('input:disabled').length, 3);
+    });
 
     test(`${ui}: waits for a master and follows both channel selectors`, async t => {
         const { field, change } = await form(t, wizard);
