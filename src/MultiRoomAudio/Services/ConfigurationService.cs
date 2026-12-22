@@ -111,6 +111,9 @@ public class DeviceIdentifiersConfig
 /// </summary>
 public class PlayerConfiguration
 {
+    /// <summary>Opaque directory identifier, independent of the display name and MQTT ID.</summary>
+    public Guid IdentityId { get; set; }
+
     public string Name { get; set; } = string.Empty;
     public string Device { get; set; } = string.Empty;
     public string Provider { get; set; } = "sendspin";
@@ -277,6 +280,7 @@ public class ConfigurationService
             return;
         }
 
+        var migratedIdentities = new List<PlayerConfiguration>();
         // Process the data under write lock (since we're updating _players)
         _lock.EnterWriteLock();
         try
@@ -299,10 +303,16 @@ public class ConfigurationService
             var raw = _deserializer.Deserialize<Dictionary<string, PlayerConfiguration>>(yaml);
             _players = raw ?? new Dictionary<string, PlayerConfiguration>();
 
-            // Ensure name field matches dictionary key
+            var identities = new HashSet<Guid>();
             foreach (var (name, config) in _players)
             {
                 config.Name = name;
+                if (config.IdentityId == Guid.Empty || !identities.Add(config.IdentityId))
+                {
+                    config.IdentityId = Guid.NewGuid();
+                    identities.Add(config.IdentityId);
+                    migratedIdentities.Add(config);
+                }
             }
 
             MigrateOutputDelays(_players, _logger);
@@ -331,6 +341,13 @@ public class ConfigurationService
         finally
         {
             _lock.ExitWriteLock();
+        }
+
+        // Never let a player announce a key whose storage location would be lost on restart.
+        if (migratedIdentities.Count > 0 && !Save())
+        {
+            foreach (var config in migratedIdentities)
+                config.IdentityId = Guid.Empty;
         }
     }
 
@@ -401,6 +418,8 @@ public class ConfigurationService
         try
         {
             var isUpdate = _players.ContainsKey(name);
+            if (config.IdentityId == Guid.Empty)
+                config.IdentityId = isUpdate ? _players[name].IdentityId : Guid.NewGuid();
             config.Name = name;
             _players[name] = config;
 
@@ -431,8 +450,10 @@ public class ConfigurationService
         _lock.EnterWriteLock();
         try
         {
-            if (_players.Remove(name))
+            if (_players.TryGetValue(name, out var config))
             {
+                PlayerIdentity.Delete(_environment.ConfigPath, config.IdentityId);
+                _players.Remove(name);
                 _logger.LogInformation("Deleted player configuration: {PlayerName}", name);
                 return true;
             }

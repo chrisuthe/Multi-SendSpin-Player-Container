@@ -17,7 +17,7 @@
 
   <ItemGroup>
     <!-- Core SDK for Sendspin protocol -->
-    <PackageReference Include="SendSpin.SDK" Version="9.3.0" />
+    <PackageReference Include="SendSpin.SDK" Version="10.1.0" />
     <PackageReference Include="System.IO.Ports" Version="11.0.1" />
 
     <!-- USB HID support for HID relay boards -->

@@ -35,13 +35,13 @@ public static class OutputDelay
     /// Converts an <c>output_delay_ms</c> to the value the SDK's clock synchronizer expects.
     /// </summary>
     /// <remarks>
-    /// Identity since SDK v8.0.0, which aligned <c>StaticDelayMs</c> with the spec: it is
+    /// Identity since SDK v8.0.0, which aligned <c>OutputDelayMs</c> with the spec: it is
     /// subtracted from converted server timestamps, so a positive delay schedules earlier, exactly
     /// as <c>output_delay_ms</c> means. Kept as a named seam so the convention has one place to
     /// live and one place to be pinned - a future SDK sign flip is absorbed here rather than
     /// silently inverting every player's delay.
     /// </remarks>
-    public static double ToStaticDelayMs(int outputDelayMs) => outputDelayMs;
+    public static double ToOutputDelayMs(int outputDelayMs) => outputDelayMs;
 
     /// <summary>
     /// Converts a delay saved under the old "positive = play later" convention to an

@@ -72,7 +72,19 @@ public class AudioPipelineVolumeTests
         Assert.Equal(2, h.Players.Count);
         Assert.Equal(runningGain, h.CurrentPlayer.Volume);
 
-        await h.Pipeline.StartAsync(Format); // restart without a stop in between
+        // Both an exact repeat and a codec switch keep the existing output.
+        var output = h.CurrentPlayer;
+        Assert.Equal(AudioPipelineStartOutcome.FormatReannounced, await h.Pipeline.StartAsync(Format));
+        Assert.Same(output, h.CurrentPlayer);
+        Assert.Equal(runningGain, h.CurrentPlayer.Volume);
+
+        var flac = new AudioFormat { Codec = "flac", SampleRate = 48000, Channels = 2, BitDepth = 16 };
+        Assert.Equal(AudioPipelineStartOutcome.DecoderReplaced, await h.Pipeline.StartAsync(flac));
+        Assert.Same(output, h.CurrentPlayer);
+        Assert.Equal(runningGain, h.CurrentPlayer.Volume);
+
+        await h.Pipeline.StopAsync();
+        await h.Pipeline.StartAsync(Format);
         Assert.Equal(3, h.Players.Count);
         Assert.Equal(runningGain, h.CurrentPlayer.Volume);
     }
@@ -162,8 +174,10 @@ public class AudioPipelineVolumeTests
         public AudioFormat Format { get; }
         public long OutputLatencyMicroseconds { get; set; }
         public long CalibratedStartupLatencyMicroseconds { get; set; }
-        public string TimingSourceName { get; set; } = "";
+        public string? TimingSourceName { get; set; }
         public double TargetBufferMilliseconds { get; set; }
+        public double MinBufferMilliseconds { get; set; }
+        public bool IsHardSyncPending => false;
 
         public int Read(Span<float> destination, long currentTimeMicroseconds) => 0;
         public int ReadRaw(Span<float> destination, long currentTimeMicroseconds) => 0;

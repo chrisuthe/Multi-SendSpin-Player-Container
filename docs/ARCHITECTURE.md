@@ -240,7 +240,13 @@ public class PortAudioDeviceEnumerator
 
 #### ClientIdGenerator
 
-Generates deterministic client IDs for Sendspin protocol.
+Generates deterministic local IDs for MQTT and Home Assistant discovery, not the wire ID.
+SendSpin.SDK 10.1.0 uses a public key as `client_id`. Each player's `identity_id` in
+`players.yaml` selects its own SDK identity and pairing stores under `sendspin/` in the
+config directory. Only deletion removes them. The dial client owns the encrypted connection.
+Music Assistant 2.10.7 or later auto-approves guest playback; use a trusted network because
+unpaired sessions do not authenticate peers. A rejected handshake leaves the player in
+Error while the reconnect queue retries once a minute. Stop or delete cancels the retry.
 
 ```csharp
 public static class ClientIdGenerator
@@ -408,7 +414,7 @@ Runtime:
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| SendSpin.SDK | 9.3.0 | Sendspin protocol |
+| SendSpin.SDK | 10.1.0 | Music Assistant 2.10.7+ (aiosendspin 10.0.0+) |
 | System.IO.Ports | 11.0.1 | Serial relay boards |
 | HidSharp | 2.6.4 | USB HID relay boards |
 | YamlDotNet | 18.1.2 | Configuration |

@@ -129,6 +129,17 @@ With the default 30-second buffer, each player uses about **11.5 MB at 48 kHz**,
 
 ### Integration with Music Assistant
 
+SendSpin.SDK 10.1.0 requires **Music Assistant 2.10.7 or later** (aiosendspin 10.0.0+).
+If you update the add-on first, players show a handshake error and retry every minute.
+They reconnect automatically after Music Assistant upgrades. On a trusted LAN, Music Assistant automatically approves
+guest playback. Traffic is encrypted, but guest mode does not authenticate either peer.
+
+**Upgrading from SDK 9:** Music Assistant sees each player as new. Reapply its settings
+and group memberships and update automations referencing Music Assistant's old Home
+Assistant entities. This add-on's MQTT discovery IDs are unchanged. Back up `players.yaml`
+and the private `sendspin/` directory together. Renaming a player keeps its key; deleting
+it removes its key and pairing records.
+
 Players automatically appear in Music Assistant within 30-60 seconds of starting.
 No additional configuration is required.
 

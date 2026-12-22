@@ -420,10 +420,7 @@ public static class PlayersEndpoint
                 var currentName = name;
 
                 // Handle rename first (affects subsequent operations)
-                // Note: a player's name only reaches Music Assistant via the Sendspin
-                // client/hello on (re)connect, and MA keys players by client_id (derived
-                // from the name). A rename therefore requires a restart to re-announce
-                // under the new name-derived id; the UI auto-restarts to apply it.
+                // A restart sends a new client/hello with the updated name and the same public key.
                 if (!string.IsNullOrEmpty(request.Name) && request.Name != name)
                 {
                     var renamed = manager.RenamePlayer(name, request.Name);
@@ -557,6 +554,6 @@ public static class PlayersEndpoint
             }, logger, "rename player", name);
         })
         .WithName("RenamePlayer")
-        .WithDescription("Rename a player to a new name. The new name reaches Music Assistant only after a restart, which re-announces the player under its new name-derived client id.");
+        .WithDescription("Rename a player. Restart to send Music Assistant the new name without changing the Sendspin identity.");
     }
 }

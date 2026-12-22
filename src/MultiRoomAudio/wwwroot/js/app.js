@@ -1264,10 +1264,7 @@ async function savePlayer() {
 
             // Show appropriate message based on changes
             if (result.needsRestart) {
-                // Auto-restart so the change takes effect immediately. A rename is
-                // treated like any other restart-requiring change: restarting
-                // re-announces the player under its new name-derived client id, so
-                // Music Assistant picks up the new name without a container restart.
+                // Restart to announce the new name without changing the Sendspin identity.
                 const restartResponse = await fetch(`./api/players/${encodeURIComponent(finalName)}/restart`, {
                     method: 'POST'
                 });

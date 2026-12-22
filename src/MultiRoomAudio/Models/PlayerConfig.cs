@@ -23,10 +23,13 @@ public class PlayerCreateRequest
     public string? Device { get; set; }
 
     /// <summary>
-    /// Optional client ID. If not provided, one will be generated from the name.
+    /// Optional local discovery ID. The Sendspin wire identity is always managed by the SDK.
     /// </summary>
     [StringLength(64, ErrorMessage = "ClientId cannot exceed 64 characters.")]
     public string? ClientId { get; set; }
+
+    // Retain a non-persisted player's storage across an in-process restart.
+    internal Guid? IdentityId { get; init; }
 
     /// <summary>
     /// The server URL to connect to (optional, uses mDNS discovery if not specified).

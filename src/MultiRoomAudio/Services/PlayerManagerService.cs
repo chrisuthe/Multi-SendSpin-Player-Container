@@ -297,16 +297,6 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             exceptions.Add(ex);
         }
 
-        try
-        {
-            await context.Connection.DisposeAsync();
-        }
-        catch (Exception ex)
-        {
-            exceptions ??= new List<Exception>();
-            exceptions.Add(ex);
-        }
-
         // Dispose the CancellationTokenSource to release internal resources
         try
         {
@@ -371,7 +361,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
     /// </summary>
     private record PlayerContext(
         ISendspinClient Client,
-        SendspinConnection Connection,
+        Guid IdentityId,
         IAudioPipeline Pipeline,
         IAudioPlayer Player,
         IClockSynchronizer ClockSync,
@@ -385,6 +375,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         public Models.PlayerState State { get; set; } = Models.PlayerState.Created;
         public AudioDevice? CachedDevice { get; set; }
         public string? ErrorMessage { get; set; }
+        public bool IncompatibleServer { get; set; }
         public DateTime? ConnectedAt { get; set; }
         public DateTime? DisconnectedAt { get; set; }  // For lightweight reconnect window tracking
         public int InitialVolume { get; init; } // Store initial volume to detect resets
@@ -418,7 +409,8 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         int RetryCount = 0,
         DateTime? NextRetryTime = null,
         bool WasUserStopped = false,
-        bool MdnsOnly = false
+        bool MdnsOnly = false,
+        PlayerContext? HandshakePlayer = null
     );
 
     /// <summary>
@@ -430,7 +422,6 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         IClockSynchronizer ClockSync,
         IAudioPlayer Player,
         IAudioPipeline Pipeline,
-        SendspinConnection Connection,
         ISendspinClient Client,
         DeviceCapabilities? DeviceCapabilities
     );
@@ -750,7 +741,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             if (_players.TryGetValue(playerConfig.Name, out var context))
             {
                 // Queue for reconnection if player is in error state and never connected
-                if (context.State == Models.PlayerState.Error && context.ConnectedAt == null)
+                if (context.State == Models.PlayerState.Error && context.ConnectedAt == null && !context.IncompatibleServer)
                 {
                     var isMdnsOnly = string.IsNullOrEmpty(playerConfig.Server);
                     _logger.LogWarning(
@@ -865,17 +856,19 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         try
         {
             // Phase 1: Create all SDK components
-            var components = CreateSdkComponents(request);
+            var existingId = _config.GetPlayer(request.Name)?.IdentityId ?? request.IdentityId;
+            var identityId = existingId ?? Guid.NewGuid();
+            var components = CreateSdkComponents(request, identityId);
 
             // Phase 2: Create config and context
             var config = new PlayerConfig
             {
                 Name = request.Name,
                 DeviceId = request.Device,
-                ClientId = components.Capabilities.ClientId,
+                ClientId = request.ClientId ?? GenerateClientId(request.Name),
                 ServerUrl = request.ServerUrl,
                 Volume = request.Volume,
-                DelayMs = request.DelayMs,
+                DelayMs = OutputDelay.Clamp(request.DelayMs),
                 AdvertisedFormat = request.AdvertisedFormat
             };
 
@@ -890,7 +883,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
             var context = new PlayerContext(
                 components.Client,
-                components.Connection,
+                identityId,
                 components.Pipeline,
                 components.Player,
                 components.ClockSync,
@@ -908,12 +901,20 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             // Phase 3: Wire up events
             WireEvents(request.Name, context);
 
-            // Phase 4: Persist configuration if requested
-            // This ensures config is saved before player runs, so reboot behavior is consistent
+            // Register before persisting: a duplicate must not overwrite or remove the winner's identity.
+            if (!_players.TryAdd(request.Name, context))
+            {
+                await HandleRegistrationFailureAsync(request.Name, context);
+                if (!existingId.HasValue)
+                    PlayerIdentity.Delete(_environment.ConfigPath, identityId);
+                throw new EntityAlreadyExistsException("Player", request.Name);
+            }
+
             if (request.Persist)
             {
                 var persistConfig = new PlayerConfiguration
                 {
+                    IdentityId = identityId,
                     Name = request.Name,
                     Device = request.Device ?? "",
                     Provider = "sendspin",
@@ -924,16 +925,14 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
                     AdvertisedFormat = request.AdvertisedFormat
                 };
                 _config.SetPlayer(request.Name, persistConfig);
-                _config.Save();
+                if (!_config.Save())
+                {
+                    await RemoveAndDisposePlayerAsync(request.Name);
+                    if (!existingId.HasValue)
+                        _config.DeletePlayer(request.Name);
+                    throw new IOException("Cannot persist the player identity. Check players.yaml permissions.");
+                }
                 _logger.LogDebug("Persisted configuration for player '{Name}'", request.Name);
-            }
-
-            // Phase 5: Register player atomically
-            // Handles race condition where another thread created a player with the same name
-            if (!_players.TryAdd(request.Name, context))
-            {
-                await HandleRegistrationFailureAsync(request.Name, context, request.Persist);
-                throw new EntityAlreadyExistsException("Player", request.Name);
             }
 
             // Phase 6: Initialize and start connection
@@ -952,29 +951,27 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
     /// Creates all SDK components needed for a player.
     /// </summary>
     /// <param name="request">The player creation request.</param>
+    /// <param name="identityId">Stable key for the player's private storage.</param>
     /// <returns>Record containing all SDK components.</returns>
-    private PlayerComponents CreateSdkComponents(PlayerCreateRequest request)
+    private PlayerComponents CreateSdkComponents(PlayerCreateRequest request, Guid identityId)
     {
+        var (identity, pairings) = PlayerIdentity.Open(_environment.ConfigPath, identityId);
         // Probe device capabilities: drives both format advertisement and Stats for Nerds reporting
         var deviceCapabilities = ResolveDeviceCapabilities(request.Device);
 
-        // Advertise everything the DAC can do, with the player's preference at index 0
+        // Advertise the preference first, not as a client/state override: MA can still select
+        // another advertised format and the SDK handles an in-place stream/start.
         var audioFormats = BuildAdvertisedFormats(request.Name, request.AdvertisedFormat, deviceCapabilities);
 
         // Create capabilities with player role
         var clientCapabilities = new ClientCapabilities
         {
-            ClientId = request.ClientId ?? GenerateClientId(request.Name),
+            UnpairedAccessEnabled = true,
             ClientName = request.Name,
             Roles = new List<string> { "controller@v1", "player@v1", "metadata@v1" },
             AudioFormats = audioFormats,
 
-            // BufferCapacity is left unset so the SDK derives it from what our decoded buffer can
-            // actually hold, for whichever advertised codec packs the most audio into a byte. The
-            // spec makes buffer_capacity a promise the server may fill toward, so over-advertising
-            // just licenses it to queue audio we would discard unplayed. Caveat on the 9.x line:
-            // the SDK's derivation assumes its own 30s default buffer and has no public hook for
-            // ours, so BUFFER_SECONDS below 30 over-advertises (degrades to buffer overruns).
+            AudioBufferCapacityMs = _localBufferCapacityMs,
             InitialVolume = request.Volume,
             InitialMuted = false, // Players start unmuted
 
@@ -1018,53 +1015,33 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             waitForConvergence: true,
             convergenceTimeoutMs: 1000);
 
-        // Create WebSocket connection with player-prefixed logger.
-        // AutoReconnect disabled: the app's own reconnection logic handles recovery
-        // with fresh mDNS discovery and clean player contexts (see QueueForReconnection).
-        var connection = new SendspinConnection(
-            _loggerFactory.CreatePlayerLogger<SendspinConnection>(request.Name),
-            new ConnectionOptions { AutoReconnect = false });
-
-        // Create SDK client with player-prefixed logger
-        var client = new SendspinClientService(
-            _loggerFactory.CreatePlayerLogger<SendspinClientService>(request.Name),
-            connection,
-            clockSync,
-            clientCapabilities,
-            pipeline);
+        // The dial client owns its connection. Recovery stays with our mDNS reconnect queue.
+        var client = SendspinClientService.CreateForDial(_loggerFactory, new SendspinClientOptions
+        {
+            Identity = identity,
+            PairingRecordStore = pairings,
+            ClockSynchronizer = clockSync,
+            Capabilities = clientCapabilities,
+            AudioPipeline = pipeline
+        }, new ConnectionOptions { AutoReconnect = false });
 
         return new PlayerComponents(
             clientCapabilities,
             clockSync,
             player,
             pipeline,
-            connection,
             client,
             deviceCapabilities);
     }
 
     /// <summary>
-    /// Handles registration failure by rolling back config and cleaning up context.
+    /// Cleans up an unregistered context without touching the existing player.
     /// </summary>
     /// <param name="name">Player name.</param>
     /// <param name="context">Player context to dispose.</param>
-    /// <param name="wasPersisted">Whether config was persisted and needs rollback.</param>
-    private async Task HandleRegistrationFailureAsync(string name, PlayerContext context, bool wasPersisted)
+    private async Task HandleRegistrationFailureAsync(string name, PlayerContext context)
     {
         _logger.LogWarning("Race condition: player '{Name}' was created by another thread", name);
-
-        if (wasPersisted)
-        {
-            try
-            {
-                _config.DeletePlayer(name);
-                _config.Save();
-            }
-            catch (Exception configEx)
-            {
-                _logger.LogWarning(configEx, "Failed to roll back config for '{Name}'", name);
-            }
-        }
 
         UnwireEvents(context);
         context.Cts.Cancel();
@@ -1096,7 +1073,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             name, context.Config.Volume);
 
         // Apply output delay from user configuration (see OutputDelay for the spec convention).
-        context.ClockSync.StaticDelayMs = OutputDelay.ToStaticDelayMs(OutputDelay.Clamp(delayMs));
+        context.ClockSync.OutputDelayMs = OutputDelay.ToOutputDelayMs(OutputDelay.Clamp(delayMs));
         if (delayMs != 0)
         {
             _logger.LogInformation("Output delay for '{Name}': {DelayMs}ms", name, delayMs);
@@ -1451,7 +1428,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
                     // Command MA to update its displayed volume
                     await context.Client.SetVolumeAsync(volume);
                     // SDK 5.4.0 auto-acknowledges, but we still echo state for full sync
-                    await context.Client.SendPlayerStateAsync(volume, context.Player.IsMuted, context.ClockSync.StaticDelayMs);
+                    await context.Client.SendPlayerStateAsync(volume, context.Player.IsMuted, context.ClockSync.OutputDelayMs);
                     _logger.LogInformation("VOLUME [Sync] Player '{Name}': sent {Volume}% to MA",
                         name, volume);
                 }
@@ -1508,7 +1485,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             {
                 // Prevent feedback loop with PlayerStateChanged handler
                 context.IsUpdatingFromServer = true;
-                await context.Client.SendPlayerStateAsync(context.Config.Volume, muted, context.ClockSync.StaticDelayMs);
+                await context.Client.SendPlayerStateAsync(context.Config.Volume, muted, context.ClockSync.OutputDelayMs);
                 context.LastConfirmedMuted = muted;
                 _logger.LogInformation("MUTE [StateEcho] Player '{Name}': synced {State} to server",
                     name, muted ? "muted" : "unmuted");
@@ -1558,7 +1535,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
                 {
                     context.IsUpdatingFromServer = true;
                     await context.Client.SetVolumeAsync(volume);
-                    await context.Client.SendPlayerStateAsync(volume, context.Player.IsMuted, context.ClockSync.StaticDelayMs);
+                    await context.Client.SendPlayerStateAsync(volume, context.Player.IsMuted, context.ClockSync.OutputDelayMs);
                     _logger.LogInformation("VOLUME [Hardware->MA] Player '{Name}': synced {Volume}% to MA",
                         name, volume);
                 }
@@ -1607,7 +1584,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             try
             {
                 context.IsUpdatingFromServer = true;
-                await context.Client.SendPlayerStateAsync(context.Config.Volume, muted, context.ClockSync.StaticDelayMs);
+                await context.Client.SendPlayerStateAsync(context.Config.Volume, muted, context.ClockSync.OutputDelayMs);
                 context.LastConfirmedMuted = muted;
                 _logger.LogInformation("MUTE [Hardware->MA] Player '{Name}': synced {State} to server",
                     name, muted ? "muted" : "unmuted");
@@ -1651,7 +1628,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
         delayMs = OutputDelay.Clamp(delayMs);
 
-        context.ClockSync.StaticDelayMs = OutputDelay.ToStaticDelayMs(delayMs);
+        context.ClockSync.OutputDelayMs = OutputDelay.ToOutputDelayMs(delayMs);
         context.Config.DelayMs = delayMs;
 
         // Persist so the change survives a restart, whichever path asked for it.
@@ -1709,10 +1686,16 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         if (!_players.TryGetValue(name, out var context))
             return false;
 
-        // Mark as user-stopped to prevent auto-reconnection
-        if (_pendingReconnections.TryGetValue(name, out var reconnectState))
+        // Cancel first so an in-flight handshake cannot schedule another retry.
+        context.Cts.Cancel();
+        if (context.IncompatibleServer)
         {
-            _pendingReconnections[name] = reconnectState with { WasUserStopped = true };
+            RemoveFromReconnectionQueue(name);
+            context.ErrorMessage = null;
+        }
+        else if (_pendingReconnections.TryGetValue(name, out var reconnectState))
+        {
+            _pendingReconnections.TryUpdate(name, reconnectState with { WasUserStopped = true }, reconnectState);
         }
 
         // Already stopped?
@@ -1734,7 +1717,6 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
         try
         {
-            context.Cts.Cancel();
             context.State = Models.PlayerState.Stopped;
 
             // Stop pipeline and disconnect, but don't remove from dictionary
@@ -1785,6 +1767,9 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
         if (!_players.TryRemove(name, out var context))
             return false;
+
+        if (context.IncompatibleServer)
+            RemoveFromReconnectionQueue(name);
 
         _logger.LogInformation("Removing and disposing player '{Name}'", name);
 
@@ -1842,6 +1827,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         _devicePendingPlayers.TryRemove(name, out _);
 
         // Remove active player if it exists
+        var identityId = _players.GetValueOrDefault(name)?.IdentityId;
         var removedActive = await RemoveAndDisposePlayerAsync(name);
 
         // Also remove from configuration
@@ -1851,6 +1837,9 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             _config.Save();
             _logger.LogInformation("Deleted player configuration: {Name}", name);
         }
+
+        if (removedActive && !removedConfig && identityId.HasValue)
+            PlayerIdentity.Delete(_environment.ConfigPath, identityId.Value);
 
         // Return true if either the active player or config was removed
         return removedActive || removedConfig;
@@ -1885,12 +1874,9 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         {
             Name = config.Name,
             Device = config.DeviceId,
-            // Derive the client id from the CURRENT name (matching every other
-            // recreate path) so a rename actually propagates to Music Assistant.
-            // MA keys players by client_id, and the name only travels in the
-            // Sendspin client/hello on reconnect; reusing the cached (old
-            // name-derived) id would keep MA showing the old name.
+            // MQTT discovery follows the name; the Sendspin identity does not.
             ClientId = ClientIdGenerator.Generate(config.Name),
+            IdentityId = context.IdentityId,
             ServerUrl = config.ServerUrl,
             Volume = startupVolume,  // Use startup volume, not runtime volume
             DelayMs = config.DelayMs,
@@ -1995,6 +1981,8 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             // Add with new name - this will succeed since we verified
             // newName doesn't exist and we hold the lock
             _players[newName] = context;
+            if (context.IncompatibleServer && _pendingReconnections.TryRemove(currentName, out var retry))
+                _pendingReconnections[newName] = retry;
         }
 
         // Config update and broadcast can happen outside lock (I/O operations)
@@ -2087,12 +2075,61 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         }
     }
 
+    private static readonly TimeSpan HandshakeRetryInterval = TimeSpan.FromMinutes(1);
+
+    internal static bool ShouldRetryHandshakeSlowly(HandshakeFailureKind kind, CancellationToken ct) =>
+        !ct.IsCancellationRequested && kind is (HandshakeFailureKind.LegacyServer
+            or HandshakeFailureKind.ServerError or HandshakeFailureKind.HandshakeRejected);
+
+    private async Task<bool> TryHandshakeAsync(PlayerContext context, Uri server, CancellationToken ct)
+    {
+        try
+        {
+            await context.Client.ConnectAsync(server, ct);
+            ct.ThrowIfCancellationRequested();
+            if (context.IncompatibleServer)
+            {
+                RemoveFromReconnectionQueue(context.Config.Name);
+                context.IncompatibleServer = false;
+                context.ErrorMessage = null;
+            }
+            return true;
+        }
+        catch (SendspinHandshakeException ex) when (ShouldRetryHandshakeSlowly(ex.Kind, ct))
+        {
+            var name = context.Config.Name;
+            if (context.IncompatibleServer)
+                return false; // Already scheduled by the retry loop.
+
+            context.IncompatibleServer = true;
+            context.DisconnectedAt = null;
+            context.ErrorMessage = "Sendspin handshake failed. Requires Music Assistant 2.10.7 or later " +
+                "(aiosendspin 10.0.0+). Retrying automatically every minute.";
+            context.State = Models.PlayerState.Error;
+            var config = _config.GetPlayer(name) ?? new PlayerConfiguration { Name = name };
+            var retry = new ReconnectionState(config, NextRetryTime: DateTime.UtcNow + HandshakeRetryInterval,
+                HandshakePlayer: context);
+            _pendingReconnections[name] = retry;
+            if (ct.IsCancellationRequested)
+            {
+                _pendingReconnections.TryRemove(new(name, retry));
+                return false;
+            }
+            _logger.LogWarning("Player '{Name}': {Error} ({Kind})", name, context.ErrorMessage, ex.Kind);
+            _ = BroadcastStatusAsync();
+            return false;
+        }
+    }
+
     private async Task ConnectPlayerAsync(string name, PlayerContext context, CancellationToken ct)
     {
         try
         {
-            context.State = Models.PlayerState.Starting;
-            _ = BroadcastStatusAsync();
+            if (!context.IncompatibleServer)
+            {
+                context.State = Models.PlayerState.Starting;
+                _ = BroadcastStatusAsync();
+            }
 
             // Discover server if URL not provided
             Uri? serverUri = null;
@@ -2107,10 +2144,14 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             }
 
             // Connect
-            context.State = Models.PlayerState.Connecting;
-            _ = BroadcastStatusAsync();
+            if (!context.IncompatibleServer)
+            {
+                context.State = Models.PlayerState.Connecting;
+                _ = BroadcastStatusAsync();
+            }
 
-            await context.Client.ConnectAsync(serverUri!, ct);
+            if (!await TryHandshakeAsync(context, serverUri!, ct))
+                return;
 
             context.State = Models.PlayerState.Connected;
             context.ConnectedAt = DateTime.UtcNow;
@@ -2133,6 +2174,9 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         }
         catch (Exception ex)
         {
+            if (ct.IsCancellationRequested || context.IncompatibleServer)
+                return;
+
             if (ex is TimeoutException or InvalidOperationException)
             {
                 _logger.LogWarning("Player '{Name}' could not find server: {Message}", name, ex.Message);
@@ -2227,6 +2271,9 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         {
             _logger.LogDebug("Player '{Name}' connection state: {State}", name, args.NewState);
 
+            if (context.IncompatibleServer)
+                return;
+
             var previousState = context.State;
 
             context.State = args.NewState switch
@@ -2253,6 +2300,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
             // Handle disconnection - attempt lightweight reconnect first, fall back to full teardown
             if (args.NewState == ConnectionState.Disconnected &&
+                context.ConnectedAt != null &&
                 previousState != Models.PlayerState.Stopped &&  // Not user-stopped
                 previousState != Models.PlayerState.Error &&    // Not already errored
                 !_pendingReconnections.ContainsKey(name) &&     // Not already pending server reconnection
@@ -3167,7 +3215,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
         // During reconnection, override transitional/error states so the UI doesn't flicker
         var displayState = context.State;
-        if (isPendingReconnection && !reconnectState!.WasUserStopped &&
+        if (isPendingReconnection && !context.IncompatibleServer && !reconnectState!.WasUserStopped &&
             displayState is Models.PlayerState.Starting or Models.PlayerState.Connecting
                         or Models.PlayerState.Created or Models.PlayerState.Error
                         or Models.PlayerState.Stopped)
@@ -3186,7 +3234,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             Name: name,
             State: displayState,
             Device: context.Config.DeviceId,
-            ClientId: context.Capabilities.ClientId,
+            ClientId: context.Config.ClientId,
             ServerUrl: context.Config.ServerUrl,
             ServerName: context.ServerName,
             ConnectedAddress: context.ConnectedAddress,
@@ -3470,7 +3518,8 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
                     // Reuse existing client — ConnectAsync creates new WebSocket, re-handshakes,
                     // SDK resets clock sync and calls Pipeline.NotifyReconnect() automatically
-                    await context.Client.ConnectAsync(serverUri, context.Cts.Token);
+                    if (!await TryHandshakeAsync(context, serverUri, context.Cts.Token))
+                        return;
 
                     // Success — clear disconnect timestamp
                     context.DisconnectedAt = null;
@@ -3677,11 +3726,14 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
         // After mDNS discovery, if connection still fails, normal backoff retries kick in.
         foreach (var kvp in _pendingReconnections)
         {
-            _pendingReconnections[kvp.Key] = kvp.Value with
+            if (kvp.Value.HandshakePlayer != null)
+                continue;
+
+            _pendingReconnections.TryUpdate(kvp.Key, kvp.Value with
             {
                 NextRetryTime = DateTime.UtcNow,
                 MdnsOnly = false
-            };
+            }, kvp.Value);
         }
 
         // Wake the reconnection loop immediately instead of waiting for the 1s poll
@@ -3781,6 +3833,19 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
     /// </summary>
     private async Task TryReconnectPlayerAsync(string name, ReconnectionState state, CancellationToken ct)
     {
+        // Keep the failed player visible and stoppable while probing for a server upgrade.
+        if (state.HandshakePlayer is { } context)
+        {
+            var next = state with
+            {
+                RetryCount = state.RetryCount + 1,
+                NextRetryTime = DateTime.UtcNow + HandshakeRetryInterval
+            };
+            if (_pendingReconnections.TryUpdate(name, next, state) && !context.Cts.IsCancellationRequested)
+                await ConnectPlayerAsync(name, context, context.Cts.Token);
+            return;
+        }
+
         _logger.LogInformation("Attempting to reconnect player '{Name}' (attempt {Attempt})",
             name, state.RetryCount);
 
@@ -3807,7 +3872,7 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
                 ClientId = ClientIdGenerator.Generate(state.Config.Name),
                 ServerUrl = state.Config.Server,
                 Volume = state.Config.Volume ?? 100,
-                DelayMs = state.Config.DelayMs,
+                DelayMs = state.Config.OutputDelayMs ?? 0,
                 AdvertisedFormat = state.Config.AdvertisedFormat,
                 Persist = false // Already persisted
             };
@@ -3817,6 +3882,8 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             // CreatePlayerAsync returns before the connection completes (it's fire-and-forget).
             // Wait for the actual connection to succeed or fail before deciding.
             var connected = await WaitForPlayerConnectionAsync(name, TimeSpan.FromSeconds(20), ct);
+            if (_players.TryGetValue(name, out var player) && player.IncompatibleServer)
+                return;
 
             if (connected)
             {
