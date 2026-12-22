@@ -1,10 +1,13 @@
 # Multi-Room Audio (Dev)
 
 <!-- VERSION_INFO_START -->
-## Development Build: sha-6225d11
+## Development Build: sha-06c8ef8
 
 **Current Dev Build Changes** (recent)
 
+- feat: default to PCM up to 192 kHz and surface the audio format setting (#315)
+- feat: add per-channel on-delay to 12V triggers (#316)
+- test: cover the UI helpers and remap forms in CI (#317)
 - fix: stop the HAOS add-on claiming port 8096 (#312)
 - feat: identify FTDI relay boards by serial number (#314)
 - fix: keep trigger off-delay values readable (#311)
