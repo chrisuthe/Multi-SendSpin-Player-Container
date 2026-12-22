@@ -57,8 +57,9 @@ public partial class DefaultPaParser
     /// <summary>
     /// Scan default.pa for combine-sink and remap-sink module load lines.
     /// </summary>
+    /// <param name="importedOnly">Read previously imported lines instead of active ones.</param>
     /// <returns>List of detected sinks with their configuration.</returns>
-    public List<DetectedSink> ScanForSinks()
+    public List<DetectedSink> ScanForSinks(bool importedOnly = false)
     {
         var detected = new List<DetectedSink>();
 
@@ -73,6 +74,15 @@ public partial class DefaultPaParser
             try
             {
                 var lines = File.ReadAllLines(_defaultPaPath);
+                if (importedOnly)
+                {
+                    // Strip markers before joining multi-line module definitions.
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        lines[i] = lines[i].StartsWith(CommentMarker, StringComparison.Ordinal)
+                            ? lines[i][CommentMarker.Length..] : "";
+                    }
+                }
 
                 for (int i = 0; i < lines.Length; i++)
                 {
@@ -115,7 +125,8 @@ public partial class DefaultPaParser
                     }
                 }
 
-                _logger.LogInformation("Scanned default.pa: found {Count} importable sinks", detected.Count);
+                if (!importedOnly)
+                    _logger.LogInformation("Scanned default.pa: found {Count} importable sinks", detected.Count);
             }
             catch (Exception ex)
             {
