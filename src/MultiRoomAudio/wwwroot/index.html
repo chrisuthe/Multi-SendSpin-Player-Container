@@ -395,7 +395,7 @@
                                 </div>
                                 <div class="mb-3">
                                     <label for="remapMasterDevice" class="form-label">Master Device</label>
-                                    <select class="form-select" id="remapMasterDevice" onchange="updateChannelPicker()">
+                                    <select class="form-select" id="remapMasterDevice" onchange="updateChannelPicker(); updateBasicRemaps()">
                                         <option value="">Select a device...</option>
                                     </select>
                                     <small class="text-muted">The multi-channel device to extract from</small>
@@ -420,6 +420,7 @@
                                 </div>
                             </div>
                         </div>
+                        <div id="basicRemaps"></div>
                     </form>
                 </div>
                 <div class="modal-footer">

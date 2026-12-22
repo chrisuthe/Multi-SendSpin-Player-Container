@@ -94,6 +94,10 @@ If devices are not appearing:
 3. Restart the add-on to refresh device detection
 4. Check add-on logs for audio errors
 
+### Split a multichannel card into stereo sinks
+
+In **Custom Sinks** or the setup wizard, open the remap form and select a multichannel master device. Quick setup lists the complete stereo pairs in its channel map. Uncheck any pairs you don't need, then choose **Create selected pairs**. Pairs already set up are skipped. If a pair fails, retry it without recreating the others.
+
 ## Usage
 
 ### Audio format

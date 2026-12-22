@@ -2938,6 +2938,7 @@ function openRemapSinkModal(editData = null) {
     document.getElementById('outputModeStereo').checked = !isMono;
 
     updateChannelPicker();
+    updateBasicRemaps();
 
     // Set channel mappings if editing
     if (editData?.channelMappings) {
@@ -2971,6 +2972,20 @@ function openRemapSinkModal(editData = null) {
         });
     }
     remapSinkModalInstance.show();
+}
+
+function updateBasicRemaps() {
+    const id = document.getElementById('remapMasterDevice').value;
+    const master = devices.find(d => d.id === id);
+    const pairs = master && !editingRemapSink
+        ? basicRemapPairs(master, remapMasterLabel(master), Object.values(customSinks), devices)
+        : [];
+    renderBasicRemaps(document.getElementById('basicRemaps'), pairs, async created => {
+        for (const sink of created) customSinks[sink.name] = sink;
+        autofillRemapSinkNaming();
+        await refreshSinks();
+        await refreshDevices();
+    });
 }
 
 // Update channel picker based on selected master device and output mode
