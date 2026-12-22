@@ -26,8 +26,7 @@ public static class DiagnosticsEndpoint
     public static void MapDiagnosticsEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/diagnostics")
-            .WithTags("Diagnostics")
-            .WithOpenApi();
+            .WithTags("Diagnostics");
 
         // Phase definitions for progress tracking
         var phases = new[]

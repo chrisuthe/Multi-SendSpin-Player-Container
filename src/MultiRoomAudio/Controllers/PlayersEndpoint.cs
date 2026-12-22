@@ -54,8 +54,7 @@ public static class PlayersEndpoint
     public static void MapPlayersEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/players")
-            .WithTags("Players")
-            .WithOpenApi();
+            .WithTags("Players");
 
         // GET /api/players/formats - Format options the selected device can actually do
         group.MapGet("/formats", (

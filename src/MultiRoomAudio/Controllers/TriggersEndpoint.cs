@@ -18,8 +18,7 @@ public static class TriggersEndpoint
     public static void MapTriggersEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/triggers")
-            .WithTags("Triggers")
-            .WithOpenApi();
+            .WithTags("Triggers");
 
         // GET /api/triggers - Get trigger feature status (all boards)
         group.MapGet("/", (TriggerService service, ILoggerFactory lf) =>

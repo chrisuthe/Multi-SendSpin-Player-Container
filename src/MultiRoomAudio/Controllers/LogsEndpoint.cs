@@ -24,8 +24,7 @@ public static class LogsEndpoint
     public static void MapLogsEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/logs")
-            .WithTags("Logs")
-            .WithOpenApi();
+            .WithTags("Logs");
 
         // GET /api/logs - Query logs with filtering
         group.MapGet("/", (
