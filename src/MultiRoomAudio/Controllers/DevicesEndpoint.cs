@@ -34,8 +34,7 @@ public static class DevicesEndpoint
     public static void MapDevicesEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/devices")
-            .WithTags("Devices")
-            .WithOpenApi();
+            .WithTags("Devices");
 
         // GET /api/devices - List all output devices (enriched with aliases)
         group.MapGet("/", (

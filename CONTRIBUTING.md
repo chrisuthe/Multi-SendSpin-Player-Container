@@ -17,7 +17,7 @@ Thank you for your interest in contributing to this project!
 
 ### Prerequisites
 
-- .NET 8.0 SDK
+- .NET 11.0 SDK
 - Docker (for testing containerized builds)
 - Linux environment recommended for audio testing (or WSL2 on Windows)
 
@@ -80,7 +80,7 @@ squeezelite-docker/
 │       ├── wwwroot/             # Static web UI
 │       └── Program.cs           # Entry point
 ├── docker/
-│   └── Dockerfile               # Unified Alpine image
+│   └── Dockerfile               # Unified Ubuntu image
 ├── multiroom-audio/             # HAOS add-on metadata
 │   ├── config.yaml
 │   ├── CHANGELOG.md
@@ -92,7 +92,7 @@ squeezelite-docker/
 
 ### C#
 
-- **Target Framework**: .NET 8.0
+- **Target Framework**: .NET 11.0
 - **Nullable**: Enabled project-wide (use nullable reference types)
 - **Style**: Follow Microsoft C# coding conventions
 - **Documentation**: XML doc comments for public APIs
@@ -121,7 +121,7 @@ public async Task<PlayerResponse> CreatePlayerAsync(
 ### Docker
 
 - Use multi-stage builds for smaller images
-- Target Alpine Linux for production
+- Target Ubuntu Linux for production
 - Include health checks
 
 ## What We're Looking For

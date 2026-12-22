@@ -4,7 +4,7 @@
 
 ## Project Overview
 
-**Multi-Room Audio Controller** - A C# ASP.NET Core 8.0 application for managing Sendspin audio players. Enables whole-home audio with USB DACs connected to a central server.
+**Multi-Room Audio Controller** - A C# ASP.NET Core 11.0 application for managing Sendspin audio players. Enables whole-home audio with USB DACs connected to a central server.
 
 ### Purpose
 
@@ -27,14 +27,14 @@ Transform a single Docker host with multiple USB audio devices into a multi-room
 - **Reference Add-ons:**
   - [home-assistant/addons/vlc](https://github.com/home-assistant/addons/tree/master/vlc) - Official VLC add-on (audio player pattern)
 - **SDK Documentation:**
-  - SendSpin.SDK v7.3.0 - Sendspin protocol handling
+  - SendSpin.SDK v9.3.0 - Sendspin protocol handling
 
 ---
 
 ## Architecture
 
 ```
-ASP.NET Core 8.0 Application
+ASP.NET Core 11.0 Application
 ├── Controllers/                  # REST API endpoints
 │   ├── PlayersEndpoint.cs       # /api/players CRUD
 │   ├── DevicesEndpoint.cs       # /api/devices
@@ -161,7 +161,7 @@ When testing locally on macOS (where PulseAudio is not available):
 
 ### C#
 
-- **Target Framework**: .NET 8.0
+- **Target Framework**: .NET 11.0
 - **Style**: Follow Microsoft C# conventions
 - **Nullable**: Enabled project-wide
 - **Documentation**: XML doc comments for public APIs
@@ -280,7 +280,7 @@ squeezelite-docker/
 │       ├── Program.cs           # Entry point
 │       └── MultiRoomAudio.csproj
 ├── docker/
-│   └── Dockerfile               # Unified Alpine image
+│   └── Dockerfile               # Unified Ubuntu image
 ├── multiroom-audio/             # HAOS add-on metadata
 │   ├── config.yaml              # Add-on config
 │   ├── CHANGELOG.md
@@ -294,12 +294,12 @@ squeezelite-docker/
 ## NuGet Packages
 
 ```xml
-<PackageReference Include="SendSpin.SDK" Version="7.3.0" />
-<PackageReference Include="YamlDotNet" Version="16.3.0" />
-<PackageReference Include="Microsoft.AspNetCore.SignalR" Version="1.2.0" />
-<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="8.0.22" />
-<PackageReference Include="Swashbuckle.AspNetCore" Version="8.1.4" />
-<PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.1" />
+<PackageReference Include="SendSpin.SDK" Version="9.3.0" />
+<PackageReference Include="System.IO.Ports" Version="11.0.1" />
+<PackageReference Include="HidSharp" Version="2.6.4" />
+<PackageReference Include="YamlDotNet" Version="18.1.2" />
+<PackageReference Include="Swashbuckle.AspNetCore" Version="11.0.1" />
+<PackageReference Include="MQTTnet" Version="5.2.0.1603" />
 ```
 
 ---

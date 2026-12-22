@@ -40,7 +40,7 @@ This project enables you to run a single centralized server (like a NAS, Raspber
 ![Multi-Room Audio Controller](https://img.shields.io/badge/Multi--Room-Audio%20Controller-blue?style=for-the-badge&logo=music)
 ![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker)
 ![Music Assistant](https://img.shields.io/badge/Music%20Assistant-Compatible-green?style=for-the-badge)
-![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=for-the-badge&logo=dotnet)
+![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?style=for-the-badge&logo=dotnet)
 ![Sendspin](https://img.shields.io/badge/Sendspin-Native%20Support-purple?style=for-the-badge)
 
 
@@ -277,7 +277,7 @@ ls -la /dev/snd/
 
 | Component         | Technology                    |
 | ----------------- | ----------------------------- |
-| Runtime           | .NET 8.0 / ASP.NET Core       |
+| Runtime           | .NET 11.0 / ASP.NET Core       |
 | Audio Protocol    | Sendspin via SendSpin.SDK 2.0 |
 | Audio Output      | PortAudio via PortAudioSharp2 |
 | Real-time Updates | SignalR                       |
@@ -313,7 +313,7 @@ This project was developed with the assistance of AI (Claude by Anthropic) via [
 
 **Transform your space into a connected audio experience**
 
-*Built with .NET 8.0 for the open-source community*
+*Built with .NET 11.0 for the open-source community*
 
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-chrisuthe%2Fsqueezelitemultiroom-blue?style=flat-square&logo=docker)](https://hub.docker.com/r/chrisuthe/squeezelitemultiroom)
 [![GitHub](https://img.shields.io/badge/GitHub-Source%20Code-black?style=flat-square&logo=github)](https://github.com/chrisuthe/Multi-SendSpin-Player-Container)

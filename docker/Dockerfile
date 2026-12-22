@@ -9,14 +9,14 @@ ARG BUILD_VERSION=dev
 ARG VCS_REF=unknown
 ARG BUILD_DATE=unknown
 
-# Base: Debian-slim for glibc compatibility
-FROM mcr.microsoft.com/dotnet/aspnet:9.0-bookworm-slim AS base
+# Base: Ubuntu for glibc compatibility
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute AS base
 WORKDIR /app
 EXPOSE 8096
 
 # Audio dependencies:
 # - pulseaudio: Audio daemon (used for both HAOS and Docker modes)
-# - libasound2: ALSA library (required for PulseAudio's ALSA output backend)
+# - libasound2t64: ALSA library (required for PulseAudio's ALSA output backend)
 # - libasound2-plugins: ALSA plugins including PulseAudio bridge
 # FTDI relay board dependencies:
 # - libftdi1-2: libftdi1 library for FTDI USB device control
@@ -29,7 +29,7 @@ EXPOSE 8096
 # - usbutils: lsusb for USB device enumeration in diagnostics
 RUN apt-get update && apt-get install -y --no-install-recommends \
     pulseaudio \
-    libasound2 \
+    libasound2t64 \
     libasound2-plugins \
     curl \
     libftdi1-2 \
@@ -37,12 +37,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libudev1 \
     usbutils \
     && rm -rf /var/lib/apt/lists/* \
-    && usermod -a -G audio pulse 2>/dev/null || true \
-    && usermod -a -G audio root 2>/dev/null || true \
-    && usermod -a -G dialout root 2>/dev/null || true
+    && usermod -a -G audio pulse \
+    && usermod -a -G audio,dialout root
 
-# Build stage - using Debian SDK for consistent glibc builds
-FROM mcr.microsoft.com/dotnet/sdk:9.0-bookworm-slim AS build
+# Build stage - match the runtime's glibc
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY src/MultiRoomAudio/MultiRoomAudio.csproj MultiRoomAudio/

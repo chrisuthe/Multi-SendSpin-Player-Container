@@ -27,13 +27,13 @@ See `src/MultiRoomAudio/MultiRoomAudio.csproj` for the full list. Key dependenci
 | PortAudioSharp2 | MIT | Cross-platform audio I/O |
 | YamlDotNet | MIT | YAML configuration parsing |
 | Swashbuckle.AspNetCore | MIT | OpenAPI/Swagger documentation |
-| Microsoft.AspNetCore.SignalR | Apache-2.0 | Real-time WebSocket communication |
+| ASP.NET Core SignalR (shared framework) | MIT | Real-time WebSocket communication |
 
 ---
 
 ## Runtime
 
-### .NET 8.0
+### .NET 11.0
 
 - **License**: MIT
 - **Source**: https://github.com/dotnet/runtime

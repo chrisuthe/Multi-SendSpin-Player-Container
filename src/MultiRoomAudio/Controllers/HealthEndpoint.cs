@@ -35,8 +35,7 @@ public static class HealthEndpoint
         })
         .WithTags("Health")
         .WithName("HealthCheck")
-        .WithDescription("Basic health check endpoint")
-        .WithOpenApi();
+        .WithDescription("Basic health check endpoint");
 
         // GET /api/health/ready - Readiness check
         app.MapGet("/api/health/ready", (PlayerManagerService manager) =>
@@ -71,8 +70,7 @@ public static class HealthEndpoint
         })
         .WithTags("Health")
         .WithName("ReadinessCheck")
-        .WithDescription("Readiness check for container orchestration")
-        .WithOpenApi();
+        .WithDescription("Readiness check for container orchestration");
 
         // GET /api/health/live - Liveness check
         app.MapGet("/api/health/live", () =>
@@ -85,8 +83,7 @@ public static class HealthEndpoint
         })
         .WithTags("Health")
         .WithName("LivenessCheck")
-        .WithDescription("Liveness check for container orchestration")
-        .WithOpenApi();
+        .WithDescription("Liveness check for container orchestration");
 
         // GET /api/status - Detailed service status
         // NOTE: Not called by UI - intended for external monitoring tools and debugging
@@ -127,8 +124,7 @@ public static class HealthEndpoint
         })
         .WithTags("Status")
         .WithName("ServiceStatus")
-        .WithDescription("Detailed service status including player and device counts")
-        .WithOpenApi();
+        .WithDescription("Detailed service status including player and device counts");
     }
 
     private static string GetVersion()

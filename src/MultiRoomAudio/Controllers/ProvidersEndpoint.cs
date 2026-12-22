@@ -20,8 +20,7 @@ public static class ProvidersEndpoint
     public static void MapProvidersEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/providers")
-            .WithTags("Providers")
-            .WithOpenApi();
+            .WithTags("Providers");
 
         // GET /api/providers - List available providers
         // NOTE: Not called by UI - reserved for future multi-provider support
