@@ -3179,7 +3179,7 @@ async function createRemapSink() {
         }
 
         // Create the sink (new or recreated with updates)
-        // remix: true for mono (downmix stereo L+R to mono), false for stereo (1:1 mapping)
+        // PulseAudio downmixes at the mono sink. Keep routing to the master one-to-one.
         const response = await fetch('./api/sinks/remap', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -3189,7 +3189,7 @@ async function createRemapSink() {
                 masterSink,
                 channels,
                 channelMappings,
-                remix: isMono
+                remix: false
             })
         });
 

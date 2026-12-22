@@ -232,20 +232,7 @@ public partial class PaModuleRunner : IPaModuleRunner
             throw new ArgumentException("Master channel map is required.", nameof(masterChannelMap));
         }
 
-        // Build module arguments
-        var args = new List<string>
-        {
-            "load-module",
-            "module-remap-sink",
-            $"sink_name={sinkName}",
-            $"master={masterSink}",
-            $"channels={channels}",
-            $"channel_map={channelMap}",
-            $"master_channel_map={masterChannelMap}",
-            // PulseAudio remix parameter: true = allow channel remixing, false = no remixing
-            // Pass the value directly - when user sets remix=false, we send remix=false to PulseAudio
-            $"remix={remix.ToString().ToLowerInvariant()}"
-        };
+        var args = BuildRemapArgs(sinkName, masterSink, channels, channelMap, masterChannelMap, remix);
 
         // Add description if provided
         if (!string.IsNullOrWhiteSpace(description))
@@ -274,6 +261,19 @@ public partial class PaModuleRunner : IPaModuleRunner
         _logger.LogWarning("Loaded remap-sink '{SinkName}' but could not parse module index from: {Output}", sinkName, result.Output);
         return null;
     }
+
+    internal static List<string> BuildRemapArgs(
+        string sinkName, string masterSink, int channels, string channelMap, string masterChannelMap, bool remix) =>
+        [
+            "load-module",
+            "module-remap-sink",
+            $"sink_name={sinkName}",
+            $"master={masterSink}",
+            $"channels={channels}",
+            $"channel_map={channelMap}",
+            $"master_channel_map={masterChannelMap}",
+            $"remix={remix.ToString().ToLowerInvariant()}"
+        ];
 
     /// <summary>
     /// Unload a PulseAudio module by its index.

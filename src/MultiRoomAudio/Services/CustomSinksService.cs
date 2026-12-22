@@ -278,7 +278,8 @@ public class CustomSinksService : IAsyncDisposable
             MasterSinkIdentifiers = masterIdentifiers,
             Channels = request.Channels,
             ChannelMappings = request.ChannelMappings,
-            Remix = request.Remix
+            Remix = request.Remix,
+            RemixExplicit = request.Remix ? true : null
         };
 
         var context = new CustomSinkContext(config, DateTime.UtcNow)
@@ -414,7 +415,8 @@ public class CustomSinksService : IAsyncDisposable
                 MasterSinkIdentifiers = masterIdentifiers,
                 Channels = detected.Channels ?? 2,
                 ChannelMappings = channelMappings,
-                Remix = detected.Remix ?? false
+                Remix = detected.Remix ?? false,
+                RemixExplicit = detected.Remix == true ? true : null
             };
         }
 
@@ -600,6 +602,22 @@ public class CustomSinksService : IAsyncDisposable
         }
     }
 
+    internal static void FixLegacyMonoRemix(IEnumerable<CustomSinkConfiguration> configs, DefaultPaParser parser)
+    {
+        List<DetectedSink>? imported = null;
+        foreach (var config in configs)
+        {
+            if (config.Type != CustomSinkType.Remap || !config.Remix || config.RemixExplicit == true ||
+                config.Channels != 1 || config.ChannelMappings is not [{ OutputChannel: "mono" } mapping])
+                continue;
+
+            // Old YAML has no provenance. Honor matching default.pa imports when still available.
+            imported ??= parser.ScanForSinks(importedOnly: true);
+            config.Remix = imported.Any(s => s.SinkName == config.Name && s.Remix == true &&
+                s.ChannelMap == "mono" && s.MasterChannelMap == mapping.MasterChannel);
+        }
+    }
+
     private List<CustomSinkConfiguration> LoadConfigurations()
     {
         // Read file content outside the lock to avoid blocking on slow I/O
@@ -643,6 +661,7 @@ public class CustomSinksService : IAsyncDisposable
                 config.Name = name;
             }
 
+            FixLegacyMonoRemix(dict.Values, _services.GetRequiredService<DefaultPaParser>());
             _logger.LogInformation("Loaded {Count} custom sink configurations", dict.Count);
             return dict.Values.ToList();
         }

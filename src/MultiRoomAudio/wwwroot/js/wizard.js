@@ -1127,7 +1127,7 @@ const Wizard = {
                     masterSink,
                     channels,
                     channelMappings,
-                    remix: isMono
+                    remix: false
                 })
             });
 
