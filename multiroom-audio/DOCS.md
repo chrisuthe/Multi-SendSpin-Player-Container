@@ -96,6 +96,14 @@ If devices are not appearing:
 
 ## Usage
 
+### Audio format
+
+Click **Audio format** on a player to change its preferred stream format, then **Save Changes**. The player restarts. The card shows the incoming format during playback and the preferred format when idle. PulseAudio may resample before output.
+
+Players without a saved preference (including legacy `all`) now prefer PCM at the best detected bit depth and highest supported rate up to 192 kHz. Unknown rates, including virtual sinks without a hardware probe, default to 48 kHz. Saved explicit choices are unchanged.
+
+With the default 30-second buffer, each player uses about **11.5 MB at 48 kHz**, **23 MB at 96 kHz** or **46 MB at 192 kHz** for audio buffering. Higher rates also need more bandwidth. For a Raspberry Pi or Wi-Fi, select **FLAC 48 kHz** if available. The lower rate saves memory; FLAC reduces network traffic.
+
 ### Creating Players
 
 1. Access the web interface (via HA sidebar or ingress)

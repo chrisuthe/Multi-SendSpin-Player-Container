@@ -180,38 +180,44 @@ public class AudioFormatCatalogTests
     // --- Default anchor --------------------------------------------------------------------
 
     [Fact]
-    public void ResolveDefault_AnchorsOnFlac48kAtTheDevicesBestDepthCappedAt24()
+    public void ResolveDefault_UsesBestPcmRateAndDepth()
     {
         var caps = HiResDac();
         var entry0 = Advertise(caps, null)[0];
 
-        Assert.Equal("flac", entry0.Codec);
-        Assert.Equal(48000, entry0.SampleRate);
-        Assert.Equal(24, entry0.BitDepth);
+        Assert.Equal("pcm", entry0.Codec);
+        Assert.Equal(192000, entry0.SampleRate);
+        Assert.Equal(32, entry0.BitDepth);
     }
 
     [Fact]
-    public void ResolveDefault_DoesNotUpgradeA16BitDeviceTo24()
+    public void ResolveDefault_RespectsBasicDacLimits()
     {
         var entry0 = Advertise(BasicDac(), null)[0];
 
+        Assert.Equal("pcm", entry0.Codec);
+        Assert.Equal(48000, entry0.SampleRate);
         Assert.Equal(16, entry0.BitDepth);
     }
 
     [Fact]
-    public void ResolveDefault_NeverAutoUpgradesTheSampleRateToHiRes()
+    public void ResolveDefault_CapsOnlyTheDefaultNotExplicitPreferences()
     {
-        var entry0 = Advertise(HiResDac(), null)[0];
+        var caps = Caps([48000, 192000, 384000], [24, 32]);
+        var formats = Advertise(caps, "all");
 
-        Assert.Equal(48000, entry0.SampleRate);
+        Assert.Equal("pcm-192000-32", AudioFormatCatalog.ToFormatId(formats[0]));
+        Assert.Contains(formats, f => f.SampleRate == 384000);
+        Assert.Equal("pcm-384000-24", AudioFormatCatalog.ToFormatId(Advertise(caps, "pcm-384000-24")[0]));
+        Assert.Equal("pcm-192000-24", AudioFormatCatalog.GetDefaultFormatId(Caps([384000], [24])));
     }
 
     [Fact]
-    public void ResolveDefault_AnchorsOnTheNearestRateWhenTheDeviceHasNo48k()
+    public void ResolveDefault_UsesHighestAvailableRateBelowCap()
     {
         var entry0 = Advertise(Caps([44100, 88200, 176400], [16, 24]), null)[0];
 
-        Assert.Equal(44100, entry0.SampleRate);
+        Assert.Equal(176400, entry0.SampleRate);
         Assert.Equal(24, entry0.BitDepth);
     }
 
@@ -220,8 +226,16 @@ public class AudioFormatCatalogTests
     {
         var caps = HiResDac();
 
-        Assert.Equal("flac-48000-24", AudioFormatCatalog.GetDefaultFormatId(caps));
-        Assert.Equal("flac-48000-16", AudioFormatCatalog.GetDefaultFormatId(BasicDac()));
+        Assert.Equal("pcm-192000-32", AudioFormatCatalog.GetDefaultFormatId(caps));
+        Assert.Equal("pcm-48000-16", AudioFormatCatalog.GetDefaultFormatId(BasicDac()));
+    }
+
+    [Fact]
+    public void ResolveDefault_DoesNotTrustFallbackRates()
+    {
+        Assert.Equal("pcm-48000-32", AudioFormatCatalog.GetDefaultFormatId(null));
+        Assert.Equal("pcm-48000-16", AudioFormatCatalog.GetDefaultFormatId(Caps([8000], [16])));
+        Assert.Equal("pcm-48000-32", AudioFormatCatalog.GetDefaultFormatId(HiResDac() with { HasSyntheticRates = true }));
     }
 
     // --- Preference parsing and ordering ---------------------------------------------------

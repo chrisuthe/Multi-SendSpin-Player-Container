@@ -3207,7 +3207,12 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             ReconnectionAttempts: isPendingReconnection ? reconnectState!.RetryCount : null,
             NextReconnectionAttempt: isPendingReconnection ? reconnectState!.NextRetryTime : null,
             AdvertisedFormat: context.Config.AdvertisedFormat,
-            CurrentTrack: GetTrackInfo(context.Client.CurrentGroup?.Metadata)
+            CurrentTrack: GetTrackInfo(context.Client.CurrentGroup?.Metadata),
+            PreferredFormatLabel: context.Capabilities.AudioFormats.FirstOrDefault() is { } preferred
+                ? AudioFormatCatalog.FormatLabel(preferred) : null,
+            ReceivingFormatLabel: displayState is Models.PlayerState.Playing or Models.PlayerState.Buffering &&
+                context.Pipeline.CurrentFormat is { } receiving
+                ? AudioFormatCatalog.FormatLabel(receiving) : null
         );
     }
 

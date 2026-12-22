@@ -63,7 +63,8 @@ public class PulseAudioBackend : IBackend
             MaxChannels: 2,
             PreferredSampleRate: 192000,
             PreferredBitDepth: 24
-        );
+        )
+        { HasSyntheticRates = true };
     }
 
     public IAudioPlayer CreatePlayer(string? deviceId, ILoggerFactory loggerFactory)

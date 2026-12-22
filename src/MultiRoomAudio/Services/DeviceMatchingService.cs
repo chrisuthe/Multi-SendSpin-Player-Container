@@ -350,7 +350,8 @@ public class DeviceMatchingService
                     MaxChannels: customSink.Channels ?? 2,
                     PreferredSampleRate: 48000,
                     PreferredBitDepth: 24
-                ),
+                )
+                { HasSyntheticRates = true },
                 Identifiers: new DeviceIdentifiers(
                     Serial: null,
                     BusPath: null,
