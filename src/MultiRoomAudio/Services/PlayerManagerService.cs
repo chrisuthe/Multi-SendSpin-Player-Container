@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.SignalR;
 using MultiRoomAudio.Audio;
@@ -990,7 +992,13 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
 
         // Create audio pipeline with proper factories (player-prefixed loggers for debugging)
         var decoderFactory = new AudioDecoderFactory();
-        var pipeline = new AudioPipeline(
+        // Lifecycle work can queue behind another start. Match the announcement by identity,
+        // not buffer.Format (the SDK can reuse a previous stream's buffer).
+        var starts = new ConditionalWeakTable<AudioFormat, Stopwatch>();
+        AudioPipeline? pipeline = null;
+        Stopwatch? startup = null;
+        long beforeOutputMs = 0;
+        pipeline = new AudioPipeline(
             _loggerFactory.CreatePlayerLogger<AudioPipeline>(request.Name),
             decoderFactory,
             clockSync,
@@ -1004,13 +1012,25 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
                 buffer.TargetBufferMilliseconds = PlaybackStartThresholdMs;
                 return buffer;
             },
-            playerFactory: () => player,
+            playerFactory: () =>
+            {
+                startup = null;
+                if (pipeline?.CurrentFormat is { } format && starts.TryGetValue(format, out startup))
+                {
+                    beforeOutputMs = startup.ElapsedMilliseconds;
+                    starts.Remove(format);
+                }
+                return player;
+            },
             sourceFactory: (buffer, timeFunc) =>
             {
-                return new BufferedAudioSampleSource(
+                var source = new BufferedAudioSampleSource(
                     buffer,
                     timeFunc,
                     _loggerFactory.CreatePlayerLogger<BufferedAudioSampleSource>(request.Name));
+                if (startup is { } timer)
+                    source.TrackStartup(() => timer.ElapsedMilliseconds, beforeOutputMs);
+                return source;
             },
             waitForConvergence: true,
             convergenceTimeoutMs: 1000);
@@ -1024,6 +1044,11 @@ public class PlayerManagerService : IAsyncDisposable, IDisposable
             Capabilities = clientCapabilities,
             AudioPipeline = pipeline
         }, new ConnectionOptions { AutoReconnect = false });
+        client.StreamStartReceived += (_, payload) =>
+        {
+            if (payload.Format is { } format)
+                starts.AddOrUpdate(format, Stopwatch.StartNew());
+        };
 
         return new PlayerComponents(
             clientCapabilities,

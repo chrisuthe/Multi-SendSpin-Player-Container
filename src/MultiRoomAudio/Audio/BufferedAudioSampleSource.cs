@@ -84,6 +84,10 @@ public sealed class BufferedAudioSampleSource : IAudioSampleSource
     private long _firstReadTime;
     private long _lastSuccessfulReadTime;
     private bool _hasEverReceivedSamples;
+    private Func<long>? _startupElapsedMs;
+    private long _beforeOutputMs;
+    private long _sourceReadyMs;
+    private long _firstCallbackMs;
 
     // Overrun tracking - detect when SDK starts dropping samples
     private long _lastKnownDroppedSamples;
@@ -146,6 +150,13 @@ public sealed class BufferedAudioSampleSource : IAudioSampleSource
             _channels, _sampleRate);
     }
 
+    internal void TrackStartup(Func<long> elapsedMs, long beforeOutputMs)
+    {
+        _startupElapsedMs = elapsedMs;
+        _beforeOutputMs = beforeOutputMs;
+        _sourceReadyMs = elapsedMs();
+    }
+
     /// <inheritdoc/>
     /// <remarks>
     /// Reads straight into the caller's buffer: <see cref="ITimedAudioBuffer.Read"/> applies sync
@@ -157,9 +168,10 @@ public sealed class BufferedAudioSampleSource : IAudioSampleSource
         _totalReads++;
 
         // Track first read time for diagnostics
-        if (_firstReadTime == 0)
+        if (_totalReads == 1)
         {
             _firstReadTime = currentTime;
+            _firstCallbackMs = _startupElapsedMs?.Invoke() ?? 0;
         }
 
         // Read applies both smooth correction and hard sync; never correct the result again.
@@ -174,11 +186,23 @@ public sealed class BufferedAudioSampleSource : IAudioSampleSource
             if (!_hasEverReceivedSamples)
             {
                 _hasEverReceivedSamples = true;
-                var elapsedMs = (currentTime - _firstReadTime) / 1000.0;
-                _logger?.LogInformation(
-                    "First samples received from buffer: elapsedMs={ElapsedMs:F1}, " +
-                    "totalReads={TotalReads}, zeroReads={ZeroReads}",
-                    elapsedMs, _totalReads, _zeroReads);
+                if (_startupElapsedMs != null)
+                {
+                    var totalMs = _startupElapsedMs();
+                    _logger?.LogInformation(
+                        "First samples received from buffer: stream/start to samples={TotalMs}ms, " +
+                        "beforeOutput={BeforeOutputMs}ms, outputInit={OutputInitMs}ms, " +
+                        "sourceToFirstCallback={CallbackMs}ms, callbackToSamples={WaitMs}ms, zeroReads={ZeroReads}",
+                        totalMs, _beforeOutputMs, _sourceReadyMs - _beforeOutputMs,
+                        _firstCallbackMs - _sourceReadyMs, totalMs - _firstCallbackMs, _zeroReads);
+                }
+                else
+                {
+                    _logger?.LogInformation(
+                        "First samples received from buffer: elapsedMs={ElapsedMs:F1}, " +
+                        "totalReads={TotalReads}, zeroReads={ZeroReads}",
+                        (currentTime - _firstReadTime) / 1000.0, _totalReads, _zeroReads);
+                }
             }
         }
         else
