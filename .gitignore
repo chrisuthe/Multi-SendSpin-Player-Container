@@ -57,6 +57,7 @@ htmlcov/
 coverage.xml
 
 # Testing
+node_modules/
 .pytest_cache/
 .tox/
 

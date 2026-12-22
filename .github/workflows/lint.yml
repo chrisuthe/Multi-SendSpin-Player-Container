@@ -7,6 +7,17 @@ on:
     branches: [main, dev]
 
 jobs:
+  ui-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Test UI helpers
+        working-directory: tests/js
+        run: npm ci && npm test
+
   build-and-lint:
     runs-on: ubuntu-latest
 
