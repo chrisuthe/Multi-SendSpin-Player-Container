@@ -29,10 +29,11 @@ if [ -f "/data/options.json" ] || [ -n "$SUPERVISOR_TOKEN" ]; then
         echo "Cannot read HAOS ingress port: missing Supervisor socket and token" >&2
         exit 1
     fi
+    # The dev image can run before the published manifest switches from fixed to dynamic ingress.
     if ! info=$(curl -fsS --max-time 10 "${supervisor_args[@]}" http://supervisor/addons/self/info <<< "$auth_header") ||
        ! WEB_PORT=$(jq -es 'select(length == 1) | .[0] | select(.result == "ok") |
-           .data.ingress_port | numbers | select(. == floor and . >= 62000 and . <= 65500) | floor' <<< "$info"); then
-        echo "Cannot read a valid dynamic ingress port from Supervisor; refusing to start" >&2
+           .data.ingress_port | numbers | select(. == floor and . >= 1 and . <= 65535) | floor' <<< "$info"); then
+        echo "Cannot read a valid ingress port from Supervisor; refusing to start" >&2
         exit 1
     fi
     export WEB_PORT
