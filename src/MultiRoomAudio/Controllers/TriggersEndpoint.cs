@@ -405,7 +405,8 @@ public static class TriggersEndpoint
                     channel,
                     request.ResolveSinkNames(),
                     request.OffDelaySeconds,
-                    request.ZoneName);
+                    request.ZoneName,
+                    request.OnDelaySeconds);
 
                 var boardStatus = service.GetBoardStatus(boardId);
                 var trigger = boardStatus?.Triggers.FirstOrDefault(t => t.Channel == channel);
@@ -449,7 +450,8 @@ public static class TriggersEndpoint
                     channel,
                     request.ResolveSinkNames(),
                     request.OffDelaySeconds,
-                    request.ZoneName);
+                    request.ZoneName,
+                    request.OnDelaySeconds);
 
                 var boardStatus = service.GetBoardStatus(boardId);
                 var trigger = boardStatus?.Triggers.FirstOrDefault(t => t.Channel == channel);
@@ -478,7 +480,7 @@ public static class TriggersEndpoint
             try
             {
                 // Empty (not null) zone name: unassigning must clear the name, not preserve it.
-                service.ConfigureTrigger(boardId, channel, new List<string>(), 60, "");
+                service.ConfigureTrigger(boardId, channel, new List<string>(), 60, "", 0);
                 logger.LogInformation("Trigger channel {BoardId}/{Channel} unassigned", boardId, channel);
                 return Results.Ok(new SuccessResponse(true, $"Trigger channel {boardId}/{channel} unassigned"));
             }
@@ -708,7 +710,8 @@ public static class TriggersEndpoint
                     channel,
                     request.ResolveSinkNames(),
                     request.OffDelaySeconds,
-                    request.ZoneName);
+                    request.ZoneName,
+                    request.OnDelaySeconds);
 
                 var boardStatus = service.GetBoardStatus(firstBoard.BoardId);
                 var trigger = boardStatus?.Triggers.FirstOrDefault(t => t.Channel == channel);
@@ -742,7 +745,7 @@ public static class TriggersEndpoint
             try
             {
                 // Empty (not null) zone name: unassigning must clear the name, not preserve it.
-                service.ConfigureTrigger(firstBoard.BoardId, channel, new List<string>(), 60, "");
+                service.ConfigureTrigger(firstBoard.BoardId, channel, new List<string>(), 60, "", 0);
                 logger.LogInformation("Trigger channel {Channel} unassigned on board {BoardId}",
                     channel, firstBoard.BoardId);
                 return Results.Ok(new SuccessResponse(true, $"Trigger channel {channel} unassigned"));

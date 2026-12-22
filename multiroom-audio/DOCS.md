@@ -218,8 +218,10 @@ detected:
 2. Enable the trigger feature
 3. Click "Add Relay Board" and select your detected board
 4. Assign relay channels to custom sinks
-5. Configure off-delay (time before relay turns off after playback stops)
+5. Set **On Delay** (0–3600 seconds, fractions allowed, default 0) and **Off Delay** (whole seconds after playback stops).
 6. Optionally set a zone name for each channel (e.g., "Living Room Amp")
+
+To avoid amplifier pops, assign the same sinks to both relays. Set **On Delay** to **0 s** for amplifier power and **1.5 s** for the speakers. If playback stops before the delay expires, the speakers stay disconnected. Resuming during the off-delay keeps the relay on without another wait.
 
 ### Startup/Shutdown Behavior
 

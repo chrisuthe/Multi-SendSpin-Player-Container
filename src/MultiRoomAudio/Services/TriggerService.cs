@@ -25,7 +25,7 @@ public class TriggerService : IAsyncDisposable
     private readonly string _configPath;
     private readonly IDeserializer _deserializer;
     private readonly ISerializer _serializer;
-    private readonly object _configLock = new();
+    // Configuration changes and timer callbacks must agree on which board/channel is live.
     private readonly object _stateLock = new();
 
     // Multi-board support: Dictionary of board ID -> relay board instance
@@ -56,8 +56,16 @@ public class TriggerService : IAsyncDisposable
         public bool IsActive { get; set; }
         public DateTime? LastActivated { get; set; }
         public Timer? OffDelayTimer { get; set; }
-        public int ActivePlayerCount { get; set; }
+        public Timer? OnDelayTimer { get; set; }
+        public Dictionary<string, string> Players { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public int ActivePlayerCount => Players.Count;
         public bool IsOverridden { get; set; }
+
+        public void CancelOnTimer()
+        {
+            OnDelayTimer?.Dispose();
+            OnDelayTimer = null;
+        }
     }
 
     public TriggerService(
@@ -130,20 +138,10 @@ public class TriggerService : IAsyncDisposable
     {
         _logger.LogInformation("Trigger service shutting down ({Count} boards)...", _relayBoards.Count);
 
-        // Cancel all pending off timers
-        var cancelledTimers = 0;
-        foreach (var kvp in _channelStates)
+        lock (_stateLock)
         {
-            if (kvp.Value.OffDelayTimer != null)
-            {
-                kvp.Value.OffDelayTimer.Stop();
-                kvp.Value.OffDelayTimer.Dispose();
-                kvp.Value.OffDelayTimer = null;
-                cancelledTimers++;
-            }
+            ClearChannelStates();
         }
-        if (cancelledTimers > 0)
-            _logger.LogDebug("Cancelled {Count} pending relay off timers", cancelledTimers);
 
         // Apply shutdown behavior for each board and dispose
         foreach (var boardConfig in _config.Boards)
@@ -161,6 +159,18 @@ public class TriggerService : IAsyncDisposable
 
         _logger.LogInformation("Trigger service shutdown complete");
         return Task.CompletedTask;
+    }
+
+    private void ClearChannelStates(string? boardId = null)
+    {
+        foreach (var (key, state) in _channelStates)
+        {
+            if (boardId != null && key.BoardId != boardId)
+                continue;
+            state.CancelOnTimer();
+            CancelOffTimer(key.BoardId, key.Channel);
+            _channelStates.TryRemove(key, out _);
+        }
     }
 
     #endregion
@@ -244,6 +254,7 @@ public class TriggerService : IAsyncDisposable
                 CustomSinkNames: sinkNames,
                 CustomSinkDisplayNames: sinkDisplayNames,
                 OffDelaySeconds: config.OffDelaySeconds,
+                OnDelaySeconds: config.OnDelaySeconds,
                 ZoneName: config.ZoneName,
                 RelayState: relayState,
                 IsActive: channelState.IsActive,
@@ -299,6 +310,7 @@ public class TriggerService : IAsyncDisposable
             else
             {
                 // Disable: turn off all relays and disconnect all boards
+                ClearChannelStates();
                 var boardCount = _relayBoards.Count;
                 foreach (var board in _relayBoards.Values)
                 {
@@ -344,7 +356,7 @@ public class TriggerService : IAsyncDisposable
                 boardType = RelayBoardType.Ftdi;
         }
 
-        lock (_configLock)
+        lock (_stateLock)
         {
             // Check if board already exists
             if (_config.Boards.Any(b => b.BoardId == boardId))
@@ -389,7 +401,7 @@ public class TriggerService : IAsyncDisposable
     /// </summary>
     public bool RemoveBoard(string boardId)
     {
-        lock (_configLock)
+        lock (_stateLock)
         {
             var boardConfig = _config.Boards.FirstOrDefault(b => b.BoardId == boardId);
             if (boardConfig == null)
@@ -408,12 +420,7 @@ public class TriggerService : IAsyncDisposable
             _boardStates.Remove(boardId);
             _boardErrors.Remove(boardId);
 
-            // Cancel all timers for this board
-            for (int ch = 1; ch <= 16; ch++)
-            {
-                CancelOffTimer(boardId, ch);
-                _channelStates.TryRemove((boardId, ch), out _);
-            }
+            ClearChannelStates(boardId);
 
             _config.Boards.Remove(boardConfig);
             SaveConfiguration();
@@ -428,7 +435,7 @@ public class TriggerService : IAsyncDisposable
     /// </summary>
     public bool UpdateBoard(string boardId, string? displayName, int? channelCount, RelayStartupBehavior? startupBehavior = null, RelayStartupBehavior? shutdownBehavior = null)
     {
-        lock (_configLock)
+        lock (_stateLock)
         {
             var boardConfig = _config.Boards.FirstOrDefault(b => b.BoardId == boardId);
             if (boardConfig == null)
@@ -461,7 +468,8 @@ public class TriggerService : IAsyncDisposable
                         if (_channelStates.TryGetValue((boardId, ch), out var state))
                         {
                             state.IsActive = false;
-                            state.ActivePlayerCount = 0;
+                            state.CancelOnTimer();
+                            state.Players.Clear();
                         }
                     }
                     // Remove trigger configs beyond new count
@@ -513,8 +521,11 @@ public class TriggerService : IAsyncDisposable
     /// Null leaves the existing zone name unchanged; an empty/whitespace string clears it.
     /// Callers that omit the field (the web UI does) must not wipe a name set via the API.
     /// </param>
-    public bool ConfigureTrigger(string boardId, int channel, List<string> customSinkNames, int offDelaySeconds, string? zoneName)
+    public bool ConfigureTrigger(string boardId, int channel, List<string> customSinkNames, int offDelaySeconds, string? zoneName, double? onDelaySeconds = null)
     {
+        if (onDelaySeconds is double delay && (!double.IsFinite(delay) || delay < 0 || delay > 3600))
+            throw new ArgumentOutOfRangeException(nameof(onDelaySeconds), "On delay must be between 0 and 3600 seconds.");
+
         var boardConfig = _config.Boards.FirstOrDefault(b => b.BoardId == boardId);
         if (boardConfig == null)
             throw new ArgumentException($"Board '{boardId}' not found", nameof(boardId));
@@ -524,7 +535,7 @@ public class TriggerService : IAsyncDisposable
 
         var sinks = customSinkNames ?? new List<string>();
 
-        lock (_configLock)
+        lock (_stateLock)
         {
             var trigger = boardConfig.Triggers.FirstOrDefault(t => t.Channel == channel);
             if (trigger == null)
@@ -545,6 +556,8 @@ public class TriggerService : IAsyncDisposable
 
             trigger.CustomSinkNames = sinks;
             trigger.OffDelaySeconds = offDelaySeconds;
+            trigger.OnDelaySeconds = onDelaySeconds ?? trigger.OnDelaySeconds;
+            PrunePendingPlayers(boardId, trigger);
 
             // Null means "not supplied" — preserve whatever is stored. Only an explicit
             // empty string clears the name.
@@ -564,7 +577,7 @@ public class TriggerService : IAsyncDisposable
                 if (_channelStates.TryGetValue((boardId, channel), out var state))
                 {
                     state.IsActive = false;
-                    state.ActivePlayerCount = 0;
+                    state.Players.Clear();
                 }
             }
 
@@ -581,6 +594,14 @@ public class TriggerService : IAsyncDisposable
     /// </summary>
     public bool ManualControl(string boardId, int channel, bool on)
     {
+        lock (_stateLock)
+        {
+            return ManualControlLocked(boardId, channel, on);
+        }
+    }
+
+    private bool ManualControlLocked(string boardId, int channel, bool on)
+    {
         var boardConfig = _config.Boards.FirstOrDefault(b => b.BoardId == boardId);
         if (boardConfig == null)
             throw new ArgumentException($"Board '{boardId}' not found", nameof(boardId));
@@ -592,6 +613,14 @@ public class TriggerService : IAsyncDisposable
         {
             _logger.LogWarning("Cannot control relay - board '{BoardId}' not connected", boardId);
             return false;
+        }
+
+        if (_channelStates.TryGetValue((boardId, channel), out var state) && state.OnDelayTimer != null)
+        {
+            state.CancelOnTimer();
+            state.IsActive = on;
+            if (on)
+                state.LastActivated = DateTime.UtcNow;
         }
 
         // Cancel any pending off timer
@@ -641,6 +670,7 @@ public class TriggerService : IAsyncDisposable
         {
             if (on)
             {
+                state.CancelOnTimer();
                 CancelOffTimer(boardId, channel);
                 state.IsOverridden = true;
                 state.IsActive = true;
@@ -697,7 +727,7 @@ public class TriggerService : IAsyncDisposable
 
     private HashSet<string> ConfiguredBoardIds()
     {
-        lock (_configLock)
+        lock (_stateLock)
             return _config.Boards.Select(b => b.BoardId).ToHashSet(StringComparer.Ordinal);
     }
 
@@ -747,7 +777,7 @@ public class TriggerService : IAsyncDisposable
                 if (trigger.CustomSinkNames.Any(s =>
                         string.Equals(s, deviceId, StringComparison.OrdinalIgnoreCase)))
                 {
-                    ActivateTrigger(boardConfig.BoardId, trigger.Channel, playerName);
+                    ActivateTrigger(boardConfig.BoardId, trigger.Channel, playerName, deviceId, trigger.OnDelaySeconds);
                 }
             }
         }
@@ -756,7 +786,7 @@ public class TriggerService : IAsyncDisposable
     /// <summary>
     /// Called when a player stops playing.
     /// </summary>
-    public void OnPlayerStopped(string playerName, string? deviceId)
+    public void OnPlayerStopped(string playerName, string? deviceId, bool pendingOnly = false)
     {
         if (!_config.Enabled || string.IsNullOrEmpty(deviceId))
             return;
@@ -771,7 +801,7 @@ public class TriggerService : IAsyncDisposable
                 if (trigger.CustomSinkNames.Any(s =>
                         string.Equals(s, deviceId, StringComparison.OrdinalIgnoreCase)))
                 {
-                    DeactivateTrigger(boardConfig.BoardId, trigger.Channel, trigger.OffDelaySeconds, playerName);
+                    DeactivateTrigger(boardConfig.BoardId, trigger.Channel, trigger.OffDelaySeconds, playerName, pendingOnly);
                 }
             }
         }
@@ -782,7 +812,7 @@ public class TriggerService : IAsyncDisposable
     /// </summary>
     public void OnSinkDeleted(string sinkName)
     {
-        lock (_configLock)
+        lock (_stateLock)
         {
             var affected = false;
 
@@ -799,6 +829,7 @@ public class TriggerService : IAsyncDisposable
                     _logger.LogInformation("Removed sink '{SinkName}' from trigger {BoardId}/{Channel} (deleted)",
                         sinkName, boardConfig.BoardId, trigger.Channel);
 
+                    PrunePendingPlayers(boardConfig.BoardId, trigger);
                     // Only turn the channel off when no sinks remain on it.
                     if (trigger.CustomSinkNames.Count == 0)
                     {
@@ -810,7 +841,7 @@ public class TriggerService : IAsyncDisposable
                         if (_channelStates.TryGetValue((boardConfig.BoardId, trigger.Channel), out var state))
                         {
                             state.IsActive = false;
-                            state.ActivePlayerCount = 0;
+                            state.Players.Clear();
                         }
                     }
                 }
@@ -850,7 +881,12 @@ public class TriggerService : IAsyncDisposable
             // Initialize channel states for this board
             for (int i = 1; i <= 16; i++)
             {
-                _channelStates.TryAdd((boardId, i), new TriggerChannelState());
+                var state = _channelStates.GetOrAdd((boardId, i), _ => new TriggerChannelState());
+                if (state.OnDelayTimer != null)
+                {
+                    state.CancelOnTimer();
+                    state.Players.Clear();
+                }
             }
 
             // Determine board type from ID if not set
@@ -1197,21 +1233,63 @@ public class TriggerService : IAsyncDisposable
         return null;
     }
 
-    private void ActivateTrigger(string boardId, int channel, string playerName)
+    private void PrunePendingPlayers(string boardId, TriggerConfiguration trigger)
     {
-        if (!_channelStates.TryGetValue((boardId, channel), out var state))
+        if (!_channelStates.TryGetValue((boardId, trigger.Channel), out var state) || state.OnDelayTimer == null)
             return;
 
+        foreach (var (player, sink) in state.Players)
+        {
+            if (!trigger.CustomSinkNames.Contains(sink, StringComparer.OrdinalIgnoreCase))
+                state.Players.Remove(player);
+        }
+        if (state.ActivePlayerCount == 0)
+            state.CancelOnTimer();
+    }
+
+    private void ActivateTrigger(string boardId, int channel, string playerName, string deviceId, double onDelaySeconds)
+    {
         lock (_stateLock)
         {
+            if (!_channelStates.TryGetValue((boardId, channel), out var state))
+                return;
+
             // Cancel any pending off timer
             CancelOffTimer(boardId, channel);
 
-            // Increment active player count
-            state.ActivePlayerCount++;
-            state.LastActivated = DateTime.UtcNow;
+            state.Players[playerName] = deviceId;
+            if (state.OnDelayTimer != null)
+                return;
 
-            // Turn on relay if not already on
+            if (!state.IsActive && onDelaySeconds > 0)
+            {
+                var board = TryGetOrReconnectBoard(boardId);
+                if (board == null)
+                    return;
+
+                var timer = new Timer(onDelaySeconds * 1000) { AutoReset = false };
+                timer.Elapsed += (_, _) =>
+                {
+                    lock (_stateLock)
+                    {
+                        // Dispose cannot retract an elapsed event already queued on the thread pool.
+                        if (state.OnDelayTimer != timer)
+                            return;
+                        state.CancelOnTimer();
+                        if (!board.IsConnected || state.ActivePlayerCount == 0 || state.IsOverridden)
+                            return;
+                        state.IsActive = board.SetRelay(channel, true);
+                        if (state.IsActive)
+                            state.LastActivated = DateTime.UtcNow;
+                    }
+                    RaiseTriggersChanged();
+                };
+                state.OnDelayTimer = timer;
+                timer.Start();
+                return;
+            }
+
+            state.LastActivated = DateTime.UtcNow;
             if (!state.IsActive)
             {
                 state.IsActive = true;
@@ -1234,15 +1312,18 @@ public class TriggerService : IAsyncDisposable
         RaiseTriggersChanged();
     }
 
-    private void DeactivateTrigger(string boardId, int channel, int offDelaySeconds, string playerName)
+    private void DeactivateTrigger(string boardId, int channel, int offDelaySeconds, string playerName, bool pendingOnly)
     {
         if (!_channelStates.TryGetValue((boardId, channel), out var state))
             return;
 
         lock (_stateLock)
         {
-            // Decrement active player count
-            state.ActivePlayerCount = Math.Max(0, state.ActivePlayerCount - 1);
+            if (pendingOnly && state.OnDelayTimer == null)
+                return;
+            state.Players.Remove(playerName);
+            if (state.ActivePlayerCount == 0)
+                state.CancelOnTimer();
 
             _logger.LogDebug(
                 "Player stopped: '{Player}' on board '{BoardId}' channel {Channel} ({Count} players remaining)",
@@ -1345,7 +1426,7 @@ public class TriggerService : IAsyncDisposable
 
     private TriggerFeatureConfiguration LoadConfiguration()
     {
-        lock (_configLock)
+        lock (_stateLock)
         {
             if (!File.Exists(_configPath))
             {
@@ -1394,7 +1475,7 @@ public class TriggerService : IAsyncDisposable
 
     private void SaveConfigurationInternal(TriggerFeatureConfiguration config)
     {
-        lock (_configLock)
+        lock (_stateLock)
         {
             try
             {
@@ -1404,7 +1485,7 @@ public class TriggerService : IAsyncDisposable
                     board.Triggers = board.Triggers
                         .Where(t => (t.CustomSinkNames?.Count ?? 0) > 0 ||
                                     !string.IsNullOrEmpty(t.ZoneName) ||
-                                    t.OffDelaySeconds != 60)
+                                    t.OffDelaySeconds != 60 || t.OnDelaySeconds != 0)
                         .ToList();
                 }
 
