@@ -170,7 +170,7 @@ public class TriggerBoardConfiguration
 {
     /// <summary>
     /// Unique identifier for this board.
-    /// For FTDI: serial number or "USB:{path}".
+    /// For FTDI: FTDISN:encoded-serial, FTDI:path-hash or legacy raw serial.
     /// For HID: "HID:{serial}" or "HID:{path-hash}".
     /// For Modbus: "MODBUS:{port}" (e.g., "MODBUS:/dev/ttyUSB0").
     /// </summary>
@@ -334,7 +334,8 @@ public record TriggerBoardResponse(
     List<TriggerResponse> Triggers,
     int CurrentRelayStates,
     RelayStartupBehavior StartupBehavior,
-    RelayStartupBehavior ShutdownBehavior
+    RelayStartupBehavior ShutdownBehavior,
+    string? SerialNumber = null
 );
 
 /// <summary>
@@ -365,7 +366,7 @@ public class AddBoardRequest
 {
     /// <summary>
     /// Board identifier.
-    /// For FTDI: serial number or "USB:{path}".
+    /// For FTDI: FTDISN:encoded-serial, FTDI:path-hash or legacy raw serial.
     /// For HID: "HID:{serial}" (auto-generated from device enumeration).
     /// For Modbus: "MODBUS:{port}" (e.g., "MODBUS:/dev/ttyUSB0").
     /// </summary>
@@ -507,30 +508,46 @@ public record FtdiDeviceInfo(
 )
 {
     /// <summary>
-    /// Get the stable identifier for this device.
-    /// Always uses USB path hash for consistency with HID/Modbus boards.
+    /// Resolve duplicates before filtering out already configured devices.
     /// </summary>
-    /// <remarks>
-    /// ID formats:
-    /// - Path-based: "FTDI:8HEXCHARS" (MD5 hash of USB path, stable across reboots)
-    /// - Index-based: "FTDI-00" (fallback, unstable - only if libusb unavailable)
-    /// </remarks>
-    public string GetBoardId()
+    public static List<FtdiDeviceInfo> ResolveIdentities(IReadOnlyList<FtdiDeviceInfo> devices)
     {
-        // Always use path-based hash for consistency with HID/Modbus boards
-        // This avoids collisions when multiple boards have the same serial number
-        if (!string.IsNullOrWhiteSpace(UsbPath))
-            return $"FTDI:{StableHash(UsbPath)}";
-
-        // Last resort - index-based, unstable (shouldn't happen with libusb)
-        return $"FTDI-{Index:D2}";
+        var bySerial = devices.ToLookup(d => d.SerialNumber, StringComparer.OrdinalIgnoreCase);
+        return devices.Select(d => d with
+        {
+            IsPortBased = string.IsNullOrWhiteSpace(d.SerialNumber) || bySerial[d.SerialNumber].Count() > 1
+        }).ToList();
     }
 
     /// <summary>
-    /// Whether this device is identified by USB port path.
-    /// Always true for FTDI boards (matches HID/Modbus behavior).
+    /// Whether this device needs a port ID instead of a serial ID.
     /// </summary>
-    public bool IsPortBased => true;
+    public bool IsPortBased { get; init; } = string.IsNullOrWhiteSpace(SerialNumber);
+
+    internal const string SerialPrefix = "FTDISN:";
+
+    /// <summary>Keep arbitrary USB strings safe in routes and distinct from path hashes.</summary>
+    public string GetBoardId() => !IsPortBased && !string.IsNullOrWhiteSpace(SerialNumber)
+        ? SerialPrefix + Convert.ToHexString(Encoding.UTF8.GetBytes(SerialNumber))
+        : GetPortId(UsbPath) ?? $"FTDI-{Index:D2}";
+
+    internal static string? SerialFromId(string id)
+    {
+        if (!id.StartsWith(SerialPrefix, StringComparison.Ordinal))
+            return null;
+        try
+        {
+            return Encoding.UTF8.GetString(Convert.FromHexString(id.AsSpan(SerialPrefix.Length)));
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Legacy port identifier, also used for missing or duplicate serials.</summary>
+    public static string? GetPortId(string? path) =>
+        string.IsNullOrWhiteSpace(path) ? null : $"FTDI:{StableHash(path)}";
 
     /// <summary>
     /// Compute a stable hash of the USB path for device identification.

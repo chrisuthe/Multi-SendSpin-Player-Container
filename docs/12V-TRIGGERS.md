@@ -129,7 +129,7 @@ All board types support multiple devices:
 | Board Type | Multi-Board | Notes |
 |------------|-------------|-------|
 | **USB HID** | ✅ Tested | Uses USB port path hash for identification |
-| **FTDI** | ✅ Tested | Uses USB port path hash for identification |
+| **FTDI** | ✅ Tested | Unique serial when available, otherwise USB port path hash |
 | **Modbus/CH340** | ✅ Works | Uses USB port path hash for identification |
 
 If you have multiple CH340-based boards, use `/dev/serial/by-path/` for stable identification. The `/dev/ttyUSB*` names can swap between reboots.
@@ -205,16 +205,15 @@ Boards are identified using stable identifiers that persist across reboots:
 | Board Type | ID Format | Example | Stability |
 | ---------- | --------- | ------- | --------- |
 | **USB HID** | `HID:<hash>` | `HID:CA88BCAC` | Stable if board stays in same USB port |
-| **FTDI** | `FTDI:<hash>` | `FTDI:7B9E3D1A` | Stable if board stays in same USB port |
+| **FTDI serial** | `FTDISN:<hex>` | `FTDISN:4151303249525348` | Stable across USB port changes |
+| **FTDI port** | `FTDI:<hash>` | `FTDI:7B9E3D1A` | Stable if board stays in same USB port |
 | **Modbus** | `MODBUS:<hash>` | `MODBUS:7F3A2B1C` | Stable if board stays in same USB port |
-
-All three board types use the same identification strategy: a hash of the USB port path.
 
 ### How Board Identification Works
 
-All relay boards are identified by computing a hash of their **USB port path** (e.g., `1-3.2` for bus 1, port 3, hub port 2). This provides consistent behavior across all board types.
+New FTDI boards use a unique serial when available. Existing port-based configurations keep their IDs and channel assignments. Connect all boards before setup so duplicate serials can be detected.
 
-This means:
+For missing or duplicate FTDI serials and other port-based boards, the ID comes from a hash of the **USB port path** (e.g., `1-3.2` for bus 1, port 3, hub port 2):
 
 - **Same USB port = same board ID** — You can unplug and replug the board and it will reconnect automatically
 - **Different USB port = different board ID** — Moving a board to a different USB port will make it appear as a new board in the UI

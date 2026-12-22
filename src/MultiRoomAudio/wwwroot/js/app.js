@@ -5079,6 +5079,7 @@ function renderTriggers() {
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <div class="small text-muted">
                                 <i class="fas fa-fingerprint me-1"></i> ID: ${boardId}
+                                ${board.boardType === 'Ftdi' && board.serialNumber ? ` (SN: ${escapeHtml(board.serialNumber)})` : ''}
                                 ${board.usbPath ? `<span class="ms-2"><i class="fas fa-usb me-1"></i> Port: ${escapeHtml(board.usbPath)}</span>` : ''}
                             </div>
                             <div>

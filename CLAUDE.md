@@ -459,16 +459,17 @@ The trigger system supports USB relay boards for automatic amplifier power contr
 
 ### Board Identification
 
-All board types use USB port path hash for consistent identification:
+New FTDI boards use a unique nonblank serial, hex-encoded for URL safety. Missing or duplicate serials use the USB port path hash, as do existing path-based configurations.
 
 | Board Type | ID Format | Example |
 |------------|-----------|---------|
 | **HID** | `HID:8HEXCHARS` | `HID:CA88BCAC` |
-| **FTDI** | `FTDI:8HEXCHARS` | `FTDI:7B9E3D1A` |
+| **FTDI serial** | `FTDISN:HEX` | `FTDISN:4151303249525348` |
+| **FTDI port** | `FTDI:8HEXCHARS` | `FTDI:7B9E3D1A` |
 | **Modbus** | `MODBUS:8HEXCHARS` | `MODBUS:7F3A2B1C` |
 | **LCUS** | `LCUS:8HEXCHARS` | `LCUS:2D4F6A8B` |
 
-Board IDs are stable across reboots as long as the board stays in the same USB port. Moving a board to a different port will generate a new ID.
+Port IDs require the same USB path. Serial IDs survive port changes but won't reconnect if the serial becomes ambiguous. Never replace saved path IDs during discovery: the picker filters by configured ID.
 
 ### HID Protocol Details
 
