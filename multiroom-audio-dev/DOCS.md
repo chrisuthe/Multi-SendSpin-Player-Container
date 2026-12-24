@@ -41,6 +41,10 @@ When reporting issues with dev builds, please include:
 
 ## Configuration
 
+Upgrade Music Assistant to **2.10.7 or later** first. When moving from SDK 9,
+reconfigure the new players in Music Assistant and relink automations there.
+Local player settings and MQTT entities stay intact.
+
 Use the Home Assistant sidebar or **Open Web UI** instead of a direct
 `http://<host>:8096` bookmark. Supervisor assigns a dynamic ingress port;
 no port forwarding is needed.
@@ -51,7 +55,7 @@ no port forwarding is needed.
 |--------|------|---------|-------------|
 | `log_level` | string | `info` | Logging verbosity (debug, info, warning, error) |
 | `mock_hardware` | bool | `false` | Enable mock audio devices and relay boards for testing without hardware |
-| `enable_advanced_formats` | bool | `false` | Show format selection UI (players default to flac-48000 regardless) |
+| `enable_advanced_formats` | bool | `false` | Deprecated; **Audio format** is always visible. Players default to PCM up to 192 kHz. Choose FLAC 48 kHz to reduce bandwidth and buffer memory. |
 | `reset_sinks` | bool | `true` | Suspend and resume each sound card's sink when the add-on starts. Works around a kernel bug where a card accepts audio but plays nothing until it is cycled (#281). A card that goes silent later is cycled again by restarting the add-on. Turn off only if it causes trouble |
 
 ## For Stable Release

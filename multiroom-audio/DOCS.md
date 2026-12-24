@@ -72,9 +72,7 @@ reset_sinks: true
 
 ### Accessing USB DACs
 
-USB audio devices connected to your Home Assistant server are automatically
-detected via PortAudio. The add-on uses Home Assistant's audio system
-for audio output.
+The add-on detects USB audio devices through Home Assistant's PulseAudio service.
 
 ### Device Selection
 
@@ -83,7 +81,7 @@ When creating a player:
 1. Open the add-on web interface
 2. Click "Add Player"
 3. Select your audio device from the dropdown
-4. Device names appear as PortAudio device names
+4. Look for the PulseAudio output description or your saved alias
 
 ### Troubleshooting Audio
 
@@ -182,8 +180,8 @@ streaming. No additional port configuration is required.
 
 ## 12V Trigger Control (Optional)
 
-This add-on supports 12V trigger control via USB relay boards. This allows
-automatic power-on/off of amplifiers when playback starts and stops.
+USB relay boards, local Raspberry Pi GPIO and virtual MQTT boards can switch
+amplifiers on and off as playback starts and stops.
 
 ### Supported Hardware
 
@@ -216,6 +214,10 @@ These boards use the FT245RL chip with synchronous bitbang mode (0x04).
 - VID 0x1A86, PID 0x7523
 - Channel count must be configured manually (cannot be auto-detected)
 - Appears as `/dev/ttyUSB*` on Linux, `COM*` on Windows
+
+**LCUS/Serial Relay Boards (CH340/CH341):**
+
+- The add-on probes the serial device to distinguish LCUS from Modbus and detects 1–8 LCUS channels.
 
 ### Setup (Docker)
 

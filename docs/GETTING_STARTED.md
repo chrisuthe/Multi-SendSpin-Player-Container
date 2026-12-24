@@ -50,7 +50,7 @@ Kitchen Bedroom Patio
 ### Prerequisites
 
 - Docker installed and running
-- Music Assistant running (for audio control)
+- Music Assistant 2.10.7 or later (for audio control)
 - (Optional) USB DAC connected
 
 ### Step 1: Deploy the Container
@@ -136,7 +136,7 @@ volumes:
   - /proc/asound:/host/asound:ro  # Optional: enables device capability detection
 ```
 
-After restarting the container, your custom ALSA devices will appear in the device selection dropdown.
+The dropdown lists PulseAudio sinks. Mounting an ALSA configuration alone does not create a sink.
 
 ---
 
@@ -145,7 +145,7 @@ After restarting the container, your custom ALSA devices will appear in the devi
 ### Prerequisites
 
 - Home Assistant OS or Supervised installation
-- Music Assistant add-on (recommended)
+- Music Assistant 2.10.7 or later (add-on recommended)
 
 ### Step 1: Add the Repository
 

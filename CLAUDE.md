@@ -39,12 +39,15 @@ Transform a single Docker host with multiple USB audio devices into a multi-room
 ASP.NET Core 11.0 Application
 ├── Controllers/                  # REST API endpoints
 │   ├── PlayersEndpoint.cs       # /api/players CRUD
+│   ├── LineInEndpoint.cs        # /api/line-ins capture sources
 │   ├── DevicesEndpoint.cs       # /api/devices
 │   ├── ProvidersEndpoint.cs     # /api/providers
 │   ├── TriggersEndpoint.cs      # /api/triggers (12V relay control)
 │   └── HealthEndpoint.cs        # /api/health
 ├── Services/
 │   ├── PlayerManagerService.cs   # SDK player lifecycle
+│   ├── PlayerIdentity.cs        # Private Sendspin identity and pairing stores
+│   ├── LineInService.cs         # Paired Sendspin sources
 │   ├── ConfigurationService.cs   # YAML persistence
 │   ├── TriggerService.cs        # Relay board management, player↔relay mapping
 │   └── EnvironmentService.cs     # Docker vs HAOS detection
@@ -52,14 +55,18 @@ ASP.NET Core 11.0 Application
 │   ├── IRelayBoard.cs           # Common relay board interface
 │   ├── HidRelayBoard.cs         # USB HID relay boards (DCT Tech)
 │   ├── FtdiRelayBoard.cs        # FTDI relay boards (Denkovi + generic)
+│   ├── ModbusRelayBoard.cs      # Modbus ASCII over serial
+│   ├── LcusRelayBoard.cs        # LCUS over serial
+│   ├── GpioRelayBoard.cs        # Local Raspberry Pi GPIO
+│   ├── VirtualRelayBoard.cs     # MQTT virtual relays
 │   └── MockRelayBoard.cs        # Mock board for testing
 ├── Audio/                        # Audio output layer
 │   ├── BufferedAudioSampleSource.cs  # Bridges timed buffer to audio output
 │   ├── PulseAudio/              # PulseAudio backend (primary)
-│   └── Alsa/                    # ALSA backend (Docker fallback)
+│   └── Mock/                    # Simulated audio hardware
 ├── Utilities/
-│   ├── ClientIdGenerator.cs     # MD5-based IDs
-│   └── AlsaCommandRunner.cs     # Volume control
+│   ├── ClientIdGenerator.cs     # Name-based MQTT discovery IDs only
+│   └── VolumeCommandRunner.cs   # PulseAudio volume control
 ├── Models/
 │   ├── TriggerModels.cs         # Trigger/relay data models
 │   └── ...                      # Other request/response types
@@ -220,7 +227,6 @@ new ErrorResponse(false, "Error message")
 |----------|---------|-------------|
 | `WEB_PORT` | `8096` (Docker) | Web server port; assigned by Supervisor on HAOS |
 | `LOG_LEVEL` | `info` | Logging level (debug, info, warning, error) |
-| `AUDIO_BACKEND` | Auto-detected | `alsa` or `pulse` |
 | `CONFIG_PATH` | `/app/config` | Configuration directory (Docker mode) |
 | `LOG_PATH` | `/app/logs` | Log directory (Docker mode) |
 | `PA_SAMPLE_RATE` | `48000` | PulseAudio sample rate (Docker mode only) |
@@ -276,10 +282,12 @@ especially under HAOS where the daemon belongs to the supervisor. Stats-for-Nerd
 ## Project Structure
 
 ```
-squeezelite-docker/
+Multi-SendSpin-Player-Container/
 ├── src/
 │   └── MultiRoomAudio/          # Main C# application
-│       ├── Audio/               # PortAudio integration
+│       ├── Audio/               # PulseAudio and mock backends
+│       ├── Mqtt/                # Home Assistant discovery and commands
+│       ├── Relay/               # Trigger boards
 │       ├── Controllers/         # REST API endpoints
 │       ├── Models/              # Data models
 │       ├── Services/            # Business logic
@@ -304,6 +312,7 @@ squeezelite-docker/
 ```xml
 <PackageReference Include="SendSpin.SDK" Version="10.1.0" />
 <PackageReference Include="System.IO.Ports" Version="11.0.1" />
+<PackageReference Include="System.Device.Gpio" Version="4.3.0" />
 <PackageReference Include="HidSharp" Version="2.6.4" />
 <PackageReference Include="YamlDotNet" Version="18.1.2" />
 <PackageReference Include="Swashbuckle.AspNetCore" Version="11.0.1" />
@@ -472,13 +481,13 @@ The `EnvironmentService` automatically detects the runtime environment:
 - **Docker Mode**: Default fallback
   - Config path: `/app/config` (or `CONFIG_PATH` env)
   - Log path: `/app/logs` (or `LOG_PATH` env)
-  - Audio backend: ALSA
+  - Audio backend: PulseAudio (in-container daemon)
 
 ---
 
 ## 12V Trigger Hardware Reference
 
-The trigger system supports USB relay boards and manually added Local GPIO boards for amplifier power control.
+The trigger system supports USB relay boards, manually added Local GPIO boards and virtual MQTT boards for amplifier power control.
 
 `GPIO:` boards store ordered BCM offsets and shared polarity under `gpio.lines`
 and `gpio.active_low` in `triggers.yaml`. `GpioRelayBoard` selects the Pi header
@@ -579,7 +588,9 @@ This prevents non-relay CH340 devices from appearing in the device list.
 | File | Purpose |
 | ---- | ------- |
 | `src/MultiRoomAudio/Relay/IRelayBoard.cs` | Common interface for all relay board types |
-| `src/MultiRoomAudio/Relay/HidRelayBoard.cs` | USB HID relay implementation using HidApi.Net |
+| `src/MultiRoomAudio/Relay/HidRelayBoard.cs` | USB HID relay implementation using HidSharp |
+| `src/MultiRoomAudio/Relay/GpioRelayBoard.cs` | Local Raspberry Pi GPIO outputs |
+| `src/MultiRoomAudio/Relay/VirtualRelayBoard.cs` | Virtual relay state for MQTT |
 | `src/MultiRoomAudio/Relay/FtdiRelayBoard.cs` | FTDI relay implementation using libftdi1 |
 | `src/MultiRoomAudio/Relay/ModbusRelayBoard.cs` | Modbus ASCII relay implementation using System.IO.Ports |
 | `src/MultiRoomAudio/Relay/LcusRelayBoard.cs` | LCUS binary relay implementation using System.IO.Ports |

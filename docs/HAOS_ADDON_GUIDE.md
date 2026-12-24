@@ -33,8 +33,8 @@ This add-on works differently than the standalone Docker container. Understand t
 
 | Aspect | HAOS Add-on | Docker Container |
 |--------|-------------|------------------|
-| **Audio system** | PulseAudio (via hassio_audio) | ALSA (direct) |
-| **Device names** | PA sink names | ALSA hw:X,Y format |
+| **Audio system** | PulseAudio (via hassio_audio) | PulseAudio inside the container |
+| **Device names** | Supervisor's PulseAudio sinks | Container's PulseAudio sinks |
 | **Config location** | `/data/` | `/app/config/` |
 | **Web access** | HA Ingress (sidebar) | Direct port 8096 |
 | **Network** | Host network (built-in) | Bridge or host mode |
@@ -47,7 +47,7 @@ This add-on works differently than the standalone Docker container. Understand t
 ## Prerequisites
 
 - Home Assistant OS or Home Assistant Supervised
-- (Recommended) Music Assistant add-on installed
+- Music Assistant 2.10.7 or later (add-on recommended)
 - (Optional) USB DAC connected to your HA server
 
 ### Not Compatible With
@@ -126,11 +126,8 @@ On first launch, the Setup Wizard automatically guides you through configuration
 
 ### How HAOS Audio Works
 
-Home Assistant OS uses PulseAudio through the `hassio_audio` service. The v2.0 C# rewrite uses PortAudio for audio output, which automatically bridges to PulseAudio via ALSA configuration. This means:
-
-1. Audio devices must be recognized by Home Assistant first
-2. Devices appear as PortAudio outputs (which route through PulseAudio on HAOS)
-3. Device names reflect PortAudio's enumeration format
+The add-on connects directly to Home Assistant's PulseAudio service (`hassio_audio`).
+Home Assistant must recognize the device and expose an output before you can select it.
 
 ### Connecting a USB DAC
 
@@ -145,7 +142,7 @@ Home Assistant OS uses PulseAudio through the `hassio_audio` service. The v2.0 C
 In the add-on web interface:
 1. Click **Add Player**
 2. The **Audio Device** dropdown shows all available devices
-3. Device names are provided by PortAudio and typically include the device description
+3. Look for the PulseAudio output description or your saved alias
 
 ---
 
@@ -308,13 +305,13 @@ Settings persist across restarts and are applied automatically at startup.
 
 ### Ingress Page Won't Load
 
-**Cause**: Browser cache or port conflict
+**Cause**: Browser cache, an outdated bookmark or an ingress startup problem
 
 **Solution**:
 1. Clear browser cache and cookies
 2. Try a different browser
-3. Try direct access: `http://homeassistant.local:8096`
-4. Check if another add-on uses port 8096
+3. Use **Open Web UI** or the sidebar instead of a direct host bookmark
+4. Check the add-on logs for errors obtaining the ingress port from Supervisor
 
 ---
 
@@ -352,20 +349,18 @@ Settings persist across restarts and are applied automatically at startup.
 
 | Port | Protocol | Direction | Purpose |
 |------|----------|-----------|---------|
-| 8096 | TCP | Internal | Web interface (via ingress) |
+| Assigned by Supervisor | TCP | Internal | Web interface (via ingress) |
 
 All player communication uses mDNS for discovery and the Sendspin protocol for streaming. The add-on uses host networking, so no port mapping is needed.
 
-### Important: Port 8096 is Fixed
-
-Unlike standalone Docker deployments, **HAOS add-ons cannot use dynamic port switching**. The ingress system requires a fixed port configured in `config.yaml`.
+With `ingress_port: 0`, Supervisor assigns the web port. The add-on stops if it cannot read the assignment; it never falls back to Docker's default port 8096.
 
 ---
 
 ## Known Limitations
 
 1. **Sendspin only**: Only Music Assistant via Sendspin protocol is supported
-2. **PortAudio via PulseAudio**: Audio routes through PulseAudio on HAOS (handled automatically)
+2. **PulseAudio**: Home Assistant manages the audio server and its sample rate
 3. **Full access required**: The add-on needs elevated permissions for audio device access
 4. **USB hot-plug**: Adding USB devices requires add-on restart to detect
 

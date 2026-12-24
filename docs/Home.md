@@ -29,7 +29,7 @@ Your Server (NAS, Pi, HA, etc.)
 Kitchen Bedroom Patio
 ```
 
-Players appear automatically in Music Assistant via the Sendspin protocol.
+Players appear automatically in Music Assistant 2.10.7 or later via the Sendspin protocol.
 
 ---
 
@@ -114,11 +114,7 @@ Create **Combine Sinks** to merge multiple outputs. Play the same audio on kitch
 - **HAOS**: Restart add-on after connecting USB devices
 
 ### Custom ALSA devices not showing
-If you have custom devices in `/etc/asound.conf` (dmix, virtual devices, etc.), mount the config file:
-```yaml
-volumes:
-  - /etc/asound.conf:/etc/asound.conf:ro
-```
+Players list PulseAudio sinks, not raw ALSA devices. Use **Custom Sinks** to remap or combine outputs.
 
 ### Player won't start
 1. Try `null` device first (tests without audio hardware)
