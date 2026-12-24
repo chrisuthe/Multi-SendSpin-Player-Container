@@ -11,6 +11,11 @@ on:
       - '.github/**'
   workflow_dispatch:
 
+# Only dev builds share a group. Main and tag runs remain independent.
+concurrency:
+  group: docker-publish-${{ github.ref == 'refs/heads/dev' && 'dev' || github.run_id }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/dev' }}
+
 env:
   DOCKERHUB_IMAGE: ${{ github.repository_owner }}/squeezelitemultiroom
   GHCR_IMAGE: ghcr.io/${{ github.repository_owner }}/multiroom-audio
@@ -343,7 +348,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ env.HASSIO_DEV_IMAGE }}:latest
-          labels: ${{ steps.meta.outputs.labels }}
+          labels: ${{ needs.build-docker.outputs.labels }}
           cache-from: type=gha,scope=docker
           build-args: |
             BUILD_DATE=${{ github.event.head_commit.timestamp }}
@@ -399,7 +404,7 @@ jobs:
           SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
 
           # Fetch dev branch to get commit history
-          git fetch origin dev
+          git fetch origin dev:refs/remotes/origin/dev
 
           # Get the last release tag
           LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
@@ -440,6 +445,10 @@ jobs:
 
       - name: Commit and push version update to main
         run: |
+          if [[ "$(git rev-parse origin/dev)" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded dev build $GITHUB_SHA"
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add multiroom-audio-dev/config.yaml multiroom-audio-dev/DOCS.md
