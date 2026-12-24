@@ -378,7 +378,9 @@ jobs:
   # ==========================================================================
   update-addon-version-dev:
     runs-on: ubuntu-latest
-    needs: build-docker
+    needs:
+      - build-docker
+      - push-hassio-dev
     if: github.ref == 'refs/heads/dev'
     permissions:
       contents: write
@@ -445,7 +447,9 @@ jobs:
 
       - name: Commit and push version update to main
         run: |
-          if [[ "$(git rev-parse origin/dev)" != "$GITHUB_SHA" ]]; then
+          # Workflow-only pushes don't start a replacement build.
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/dev ||
+             [[ -n "$(git rev-list -1 "$GITHUB_SHA..origin/dev" -- . ':(exclude).github')" ]]; then
             echo "Skipping superseded dev build $GITHUB_SHA"
             exit 0
           fi
