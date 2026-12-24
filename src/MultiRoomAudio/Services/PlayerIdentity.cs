@@ -4,7 +4,7 @@ namespace MultiRoomAudio.Services;
 
 internal static class PlayerIdentity
 {
-    private static string DirectoryFor(string configPath, Guid id) =>
+    internal static string DirectoryFor(string configPath, Guid id) =>
         Path.Combine(configPath, "sendspin", id.ToString("N"));
 
     internal static (SendspinIdentity Identity, FilePairingRecordStore Pairings) Open(string configPath, Guid id)

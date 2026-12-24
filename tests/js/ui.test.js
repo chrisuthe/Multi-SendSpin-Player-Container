@@ -24,6 +24,28 @@ async function loadUI(t) {
     return window;
 }
 
+test('line-in status survives player refresh and removes the PIN when collapsed', async t => {
+    const { window } = new JSDOM(page.getElementById('playersView').outerHTML, { runScripts: 'outside-only' });
+    t.after(() => window.close());
+    const doc = window.document;
+    window.fetch = async path => ({
+        ok: true,
+        json: async () => path.endsWith('/devices') ? [] : [{ name: '<b>Vinyl</b>', status: 'Pair', pin: '123 456' }]
+    });
+    window.eval(read('js/line-ins.js'));
+    doc.getElementById('players-container').replaceChildren();
+    const section = doc.getElementById('line-ins');
+    section.open = true;
+    await new Promise(resolve => section.addEventListener('toggle', resolve, { once: true }));
+    await new Promise(resolve => setImmediate(resolve));
+    const list = doc.getElementById('line-in-list');
+    assert.match(list.textContent, /<b>Vinyl<\/b>: Pair.*PIN 123 456/);
+    assert.equal(list.querySelector('b'), null);
+    section.open = false;
+    await new Promise(resolve => section.addEventListener('toggle', resolve, { once: true }));
+    assert.equal(list.textContent, '');
+});
+
 test('GPIO dialog rejects duplicate and empty lines and submits ordered active-low wiring', async t => {
     const ui = await loadUI(t);
     ui.showAddGpioBoardDialog();

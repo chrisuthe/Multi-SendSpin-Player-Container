@@ -102,6 +102,13 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.AddSingleton<EnvironmentService>();
 builder.Services.AddSingleton<LoggingService>();
 builder.Services.AddSingleton<ConfigurationService>();
+builder.Services.AddSingleton(sp =>
+{
+    var env = sp.GetRequiredService<EnvironmentService>();
+    var players = sp.GetRequiredService<PlayerManagerService>();
+    return new LineInService(sp.GetRequiredService<ConfigurationService>(), env.ConfigPath, env.IsMockHardware,
+        sp.GetRequiredService<ILoggerFactory>(), ct => players.GetOrDiscoverServerAsync(ct, LogLevel.Debug));
+});
 builder.Services.AddSingleton<VolumeCommandRunner>();
 builder.Services.AddSingleton<BackendFactory>();
 builder.Services.AddSingleton<AlsaCapabilityService>();
@@ -288,6 +295,7 @@ app.MapHub<LogStreamHub>("/hubs/logs");
 // Map API endpoints
 app.MapHealthEndpoints();
 app.MapPlayersEndpoints();
+app.MapLineInEndpoints();
 app.MapDevicesEndpoints();
 app.MapProvidersEndpoints();
 app.MapSinksEndpoints();

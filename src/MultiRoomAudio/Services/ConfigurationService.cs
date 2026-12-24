@@ -179,6 +179,32 @@ public class ConfigurationService
     private readonly ISerializer _serializer;
     private readonly ReaderWriterLockSlim _lock = new(LockRecursionPolicy.NoRecursion);
 
+    private string LineInsPath => Path.Combine(_environment.ConfigPath, "line-ins.yaml");
+
+    internal LineInConfig[] LoadLineIns()
+    {
+        if (!File.Exists(LineInsPath))
+            return [];
+        var entries = _deserializer.Deserialize<LineInConfig[]>(File.ReadAllText(LineInsPath)) ?? [];
+        _lock.EnterReadLock();
+        try
+        {
+            var ids = _players.Values.Select(p => p.IdentityId).ToHashSet();
+            foreach (var entry in entries)
+                if (entry.IdentityId == Guid.Empty || !ids.Add(entry.IdentityId) ||
+                    string.IsNullOrWhiteSpace(entry.Name) || string.IsNullOrWhiteSpace(entry.Device))
+                    throw new InvalidDataException("Invalid line-in configuration");
+        }
+        finally { _lock.ExitReadLock(); }
+        return entries;
+    }
+
+    internal void SaveLineIns(IEnumerable<LineInConfig> entries)
+    {
+        File.WriteAllText(LineInsPath + ".tmp", _serializer.Serialize(entries.ToArray()));
+        File.Move(LineInsPath + ".tmp", LineInsPath, overwrite: true);
+    }
+
     private Dictionary<string, PlayerConfiguration> _players = new();
     private Dictionary<string, DeviceConfiguration> _devices = new();
     private GlobalSettings _globalSettings = new();
