@@ -34,7 +34,7 @@ The Multi-Room Audio Controller is a C# ASP.NET Core 11.0 application that:
 |----------|-----------|
 | C# ASP.NET Core 11.0 | Modern, cross-platform, excellent performance |
 | SendSpin.SDK | Native Sendspin protocol support with managed player lifecycle |
-| PortAudioSharp2 | Cross-platform audio output |
+| PulseAudio | Audio output and line-in capture on Docker and HAOS |
 | SignalR | Real-time player status without polling |
 | YAML configuration | Human-readable, easy to edit manually |
 | Single Docker image | Simplified deployment, no variant confusion |
@@ -97,9 +97,9 @@ The Multi-Room Audio Controller is a C# ASP.NET Core 11.0 application that:
     │  │            │                │                │               │  │
     │  │            v                v                v               │  │
     │  │  ┌──────────────────────────────────────────────────────┐   │  │
-    │  │  │              PortAudioPlayer (IAudioPlayer)           │   │  │
+    │  │  │             PulseAudioPlayer (IAudioPlayer)           │   │  │
     │  │  │                                                        │   │  │
-    │  │  │  - PortAudio device enumeration                        │   │  │
+    │  │  │  - PulseAudio sink selection                           │   │  │
     │  │  │  - Audio sample buffering                              │   │  │
     │  │  │  - Real-time audio output                              │   │  │
     │  │  └──────────────────────────────────────────────────────┘   │  │
@@ -110,7 +110,7 @@ The Multi-Room Audio Controller is a C# ASP.NET Core 11.0 application that:
     ┌────────────────────────────────────────────────────────────────────┐
     │                        Native Audio                                 │
     │                                                                     │
-    │    ALSA (Docker)              PulseAudio (HAOS)                    │
+    │    PulseAudio (Docker)        PulseAudio (HAOS)                    │
     │         │                           │                               │
     │         v                           v                               │
     │    USB DAC / Sound Card        hassio_audio                        │
@@ -200,41 +200,14 @@ public class EnvironmentService
 if /data/options.json exists OR SUPERVISOR_TOKEN set:
     HAOS mode (PulseAudio, /data config)
 else:
-    Docker mode (ALSA, /app/config)
+    Docker mode (PulseAudio, /app/config)
 ```
 
 ### Audio Layer
 
-#### PortAudioPlayer
-
-Implements `IAudioPlayer` interface for SendSpin.SDK.
-
-```csharp
-public class PortAudioPlayer : IAudioPlayer
-{
-    void Initialize(AudioFormat format);
-    void Write(ReadOnlySpan<byte> samples);
-    void SetVolume(float volume);
-    void Dispose();
-}
-```
-
-**Responsibilities:**
-- Initialize PortAudio output stream
-- Buffer and write audio samples
-- Handle sample rate conversion if needed
-- Graceful cleanup on dispose
-
-#### PortAudioDeviceEnumerator
-
-Lists available audio output devices.
-
-```csharp
-public class PortAudioDeviceEnumerator
-{
-    IEnumerable<DeviceInfo> GetOutputDevices();
-}
-```
+`PulseAudioDeviceEnumerator` lists output sinks. `PulseAudioPlayer` implements
+`IAudioPlayer` and writes samples from `BufferedAudioSampleSource` to the selected
+sink. `LineInCapture` handles inputs separately for paired line-in sources.
 
 ### Utilities
 
@@ -255,17 +228,9 @@ public static class ClientIdGenerator
 }
 ```
 
-#### AlsaCommandRunner
+#### VolumeCommandRunner
 
-Executes ALSA commands for volume control.
-
-```csharp
-public class AlsaCommandRunner
-{
-    Task<int> GetVolumeAsync(string device);
-    Task SetVolumeAsync(string device, int volume);
-}
-```
+Runs `pactl` for PulseAudio sink volume. The SDK pipeline owns player volume.
 
 ---
 
@@ -297,7 +262,7 @@ Music Assistant
 | PulseAudioPlayer                                             |
 |                                                              |
 | - Sample format conversion (float -> S32_LE/S24_LE/S16_LE)  |
-| - Volume control                                             |
+| - Applies the SDK pipeline's gain                            |
 | - PulseAudio output via pa_simple API                       |
 +---------------------------+----------------------------------+
                             |
@@ -381,7 +346,7 @@ Runtime:
 
 | Environment | Detection Method | Config Path | Audio Backend |
 |-------------|------------------|-------------|---------------|
-| Docker | Default | `/app/config` | ALSA |
+| Docker | Default | `/app/config` | PulseAudio |
 | HAOS | `/data/options.json` exists | `/data` | PulseAudio |
 | HAOS | `SUPERVISOR_TOKEN` set | `/data` | PulseAudio |
 
@@ -433,6 +398,7 @@ Runtime:
 |---------|---------|---------|
 | SendSpin.SDK | 10.1.0 | Music Assistant 2.10.7+ (aiosendspin 10.0.0+) |
 | System.IO.Ports | 11.0.1 | Serial relay boards |
+| System.Device.Gpio | 4.3.0 | Raspberry Pi relay outputs |
 | HidSharp | 2.6.4 | USB HID relay boards |
 | YamlDotNet | 18.1.2 | Configuration |
 | Swashbuckle.AspNetCore | 11.0.1 | API documentation |

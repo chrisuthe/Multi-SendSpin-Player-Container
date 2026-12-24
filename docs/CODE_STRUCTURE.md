@@ -5,37 +5,45 @@ This document provides a detailed walkthrough of the codebase for contributors a
 ## Directory Overview
 
 ```
-squeezelite-docker/
+Multi-SendSpin-Player-Container/
 ├── src/
 │   └── MultiRoomAudio/               # Main C# application
 │       ├── Audio/                    # Audio output layer
 │       │   ├── BufferedAudioSampleSource.cs  # Bridges SDK buffer to player
-│       │   ├── Alsa/
-│       │   │   ├── AlsaPlayer.cs
-│       │   │   └── AlsaDeviceEnumerator.cs
+│       │   ├── AlsaCapabilityService.cs  # Hardware capabilities, not output
+│       │   ├── Mock/                 # Simulated hardware
 │       │   └── PulseAudio/           # Primary audio backend
+│       │       ├── LineInCapture.cs
 │       │       ├── PulseAudioPlayer.cs
 │       │       └── PulseAudioDeviceEnumerator.cs
 │       ├── Controllers/              # REST API endpoints
 │       │   ├── DevicesEndpoint.cs
 │       │   ├── HealthEndpoint.cs
+│       │   ├── LineInEndpoint.cs
 │       │   ├── PlayersEndpoint.cs
-│       │   └── ProvidersEndpoint.cs
+│       │   ├── ProvidersEndpoint.cs
+│       │   └── TriggersEndpoint.cs
 │       ├── Models/                   # Data models
 │       │   ├── DeviceInfo.cs
 │       │   ├── PlayerConfig.cs
 │       │   └── PlayerStatus.cs
+│       ├── Mqtt/                     # Home Assistant discovery and commands
+│       ├── Relay/                    # USB, GPIO, virtual and mock boards
 │       ├── Services/                 # Business logic
 │       │   ├── ConfigurationService.cs
 │       │   ├── EnvironmentService.cs
-│       │   └── PlayerManagerService.cs
+│       │   ├── LineInService.cs
+│       │   ├── PlayerIdentity.cs
+│       │   ├── PlayerManagerService.cs
+│       │   ├── StartupOrchestrator.cs
+│       │   └── TriggerService.cs
 │       ├── Utilities/                # Helper classes
-│       │   ├── AlsaCommandRunner.cs
+│       │   ├── VolumeCommandRunner.cs
 │       │   └── ClientIdGenerator.cs
 │       ├── wwwroot/                  # Static web UI
 │       │   ├── index.html
-│       │   ├── style.css
-│       │   └── app.js
+│       │   ├── css/style.css
+│       │   └── js/                   # app.js, wizard.js, utils.js, line-ins.js
 │       ├── Program.cs                # Application entry point
 │       └── MultiRoomAudio.csproj     # Project file
 ├── docker/
@@ -74,11 +82,11 @@ squeezelite-docker/
    |
    +-- Map endpoints (Controllers)
    |
-   +-- Start Kestrel server on port 8096
+   +-- Start Kestrel on WEB_PORT (Docker default 8096; Supervisor assigns on HAOS)
    |
-   +-- PlayerManagerService loads saved players
+   +-- StartupOrchestrator coordinates background startup, including saved players
    |
-   +-- AutoStart players begin playback
+   +-- AutoStart players connect and wait for a stream
 ```
 
 ### Request Flow
@@ -98,7 +106,7 @@ Controller Endpoint
     |         |
     |         +---> ConfigurationService (persistence)
     |         |
-    |         +---> PortAudioPlayer (audio output)
+    |         +---> PulseAudioPlayer (audio output)
     |
     v
 JSON Response
@@ -240,40 +248,11 @@ string AudioBackend { get; }     // alsa or pulse
 
 ### Audio Layer
 
-#### PortAudioPlayer.cs
-
-Implements `IAudioPlayer` interface for SendSpin.SDK.
-
-```csharp
-public class PortAudioPlayer : IAudioPlayer
-{
-    public void Initialize(AudioFormat format);
-    public void Write(ReadOnlySpan<byte> samples);
-    public void SetVolume(float volume);
-    public void Dispose();
-}
-```
-
-**Responsibilities:**
-- Initialize PortAudio output stream for specified device
-- Buffer incoming audio samples
-- Write samples to audio device
-- Handle cleanup on dispose
-
-#### PortAudioDeviceEnumerator.cs
-
-Lists available PortAudio output devices.
-
-```csharp
-public class PortAudioDeviceEnumerator
-{
-    public IEnumerable<DeviceInfo> GetOutputDevices();
-}
-```
-
-#### BufferedAudioSampleSource.cs
-
-Manages audio sample buffering between SDK and PortAudio.
+`BackendFactory` selects `PulseAudioBackend` on Docker and HAOS, or
+`MockAudioBackend` in mock hardware mode. `PulseAudioDeviceEnumerator` lists
+output sinks. `PulseAudioPlayer` pulls samples from the SDK's timed buffer
+through `BufferedAudioSampleSource`. `LineInService` uses `LineInCapture`
+for paired sources, separately from playback.
 
 ### Models
 
@@ -327,30 +306,13 @@ public class DeviceInfo
 
 #### ClientIdGenerator.cs
 
-Generates deterministic client IDs for Sendspin protocol.
+Generates name-based IDs for MQTT discovery, not the Sendspin `client_id`.
+`Services/PlayerIdentity.cs` opens the private SDK stores under
+`sendspin/<identity_id>/`. The public key identifies the player to Music Assistant.
 
-```csharp
-public static class ClientIdGenerator
-{
-    public static string Generate(string playerName)
-    {
-        // MD5 hash of player name
-        // Returns 12-character hex string
-    }
-}
-```
+#### VolumeCommandRunner.cs
 
-#### AlsaCommandRunner.cs
-
-Executes ALSA amixer commands for volume control.
-
-```csharp
-public class AlsaCommandRunner
-{
-    public Task<int> GetVolumeAsync(string device);
-    public Task SetVolumeAsync(string device, int volume);
-}
-```
+Runs `pactl` for PulseAudio sink volume control.
 
 ### Web Interface
 
@@ -358,8 +320,8 @@ The web UI is built with vanilla JavaScript (no frameworks).
 
 **Files:**
 - `wwwroot/index.html` - Main HTML structure
-- `wwwroot/style.css` - Styling
-- `wwwroot/app.js` - JavaScript logic
+- `wwwroot/css/style.css` - Styling
+- `wwwroot/js/app.js` - Main JavaScript logic
 
 **Features:**
 - Player list with status indicators

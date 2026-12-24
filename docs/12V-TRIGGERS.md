@@ -68,6 +68,11 @@ For a board error, check the chip mapping, permissions and line consumers with
 - 4, 8, or 16 channel variants available
 - Channel count must be configured manually
 
+### LCUS/CH340 Relay Boards
+
+LCUS boards use the same serial device mapping as Modbus boards. The add-on
+probes the protocol and detects 1–8 LCUS channels automatically.
+
 ## Docker Setup
 
 ### USB HID Boards

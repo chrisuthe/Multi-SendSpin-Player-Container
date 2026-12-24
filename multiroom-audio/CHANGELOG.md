@@ -2,11 +2,30 @@
 
 ## [Unreleased]
 
+### Upgrading
+- **Upgrade Music Assistant first.** SendSpin.SDK 10.1.0 requires **Music Assistant 2.10.7 or later**. If you update the players first, they'll show a handshake error and retry every minute until the server is ready (#318)
+- **Music Assistant will see your players as new once.** Reapply player settings and group memberships there, and relink automations that use the old Music Assistant entities. Your local player settings and this add-on's MQTT entities stay intact. Back up `players.yaml` and the private `sendspin/` directory together to keep the new identities (#318)
+- **Replace direct Home Assistant bookmarks to `:8096`.** Home Assistant now assigns the web port, leaving 8096 free for other apps. The sidebar link and **Open Web UI** still work. Standalone Docker still defaults to 8096 (#312)
+- **Check memory and network use.** Players without a saved format (or set to legacy `all`) now use stereo PCM at the best detected rate up to 192 kHz. With a 30-second buffer, that's about **46 MB per player at 192 kHz** instead of **11.5 MB at 48 kHz**, plus more network traffic. Click **Audio format** on the player card and choose **FLAC 48 kHz** if available to reduce both. Explicit choices are preserved (#315)
+- **Start with the volume low.** The same slider setting can sound louder than in 5.2.2–5.3.0 (about 9 dB louder at 50%). It's the level you previously heard after a pause or skip (#309)
+
+### Added
+- **Line-in sources** lets you share a PulseAudio input with Music Assistant. Pair the input by PIN with a trusted server, then select it for a player or group. Existing players still use guest playback. On Music Assistant 2.11.1, keep legacy client compatibility enabled. Not yet tested with a physical line-in (#322)
+- **Add Local GPIO** in **12V Triggers** lets Raspberry Pi users configure active-high or active-low relay outputs. Not yet tested on real Raspberry Pi hardware (#321)
+- Set **On Delay** separately for each relay, including fractions of a second, so the amplifier can power up before the speakers connect (#316)
+- Create all available stereo pairs on a multichannel card at once from **Custom Sinks** or the setup wizard. Pairs already mapped on that card are skipped (#319)
+- Playback logs break down the time from stream start to the first buffered samples. **Diagnostics only:** the slow start after idle reported in #279 is not fixed (#320)
+
 ### Fixed
-- Volume no longer jumps up after a pause, stop or track skip, and Music Assistant's slider no longer needs to be nudged to correct it (#305). The container and the SDK each set the player's gain with a different curve (cubic vs. `(v/100)^1.5`), and the SDK re-applied its own on every stream start. The audio pipeline is now the single owner of the volume: every path (UI/API, HID buttons, startup, server changes) hands it the 0-100 value, and it is re-applied unchanged on each stream start
+- Volume stays steady after a pause, stop or track skip. You no longer need to nudge Music Assistant's slider to correct it. Thanks to @bytewarrior for the fix (#305, #309)
+- Mono remaps created in the UI no longer play through unselected channels on the same card. Existing UI remaps are corrected on load (#310)
+- Off-delay values stay readable in **12V Triggers** even with many sinks assigned (#311)
+- Newly added FTDI relay boards with unique serial numbers reconnect after a USB port change. Existing port-based assignments stay put, and boards with missing or duplicate serials still use the port (#314)
 
 ### Changed
-- Volume follows the Sendspin spec's perceptual curve `(v/100)^1.5`, applied by the SDK, instead of the container's own cubic taper from #263 (removed). At the same slider position output is louder than in 5.2.2-5.3.0 (+9 dB at 50%), which is the level that was already heard after every pause or skip
+- Stereo remaps use the underlying card's detected rates and bit depths. Combined outputs and devices without a reliable probe default to 48 kHz (#315)
+- Automated checks now cover UI helpers and remap routing in both the main interface and the setup wizard (#317)
+- Docker and Home Assistant images now run on .NET 11 and Ubuntu 26.04 (#313)
 
 ## [5.3.0] - Output Delay Spec, Hi-Res Formats & Silent Card Recovery
 

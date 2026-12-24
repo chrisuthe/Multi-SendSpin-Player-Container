@@ -46,7 +46,7 @@ This project enables you to run a single centralized server (like a NAS, Raspber
 
 ## Key Features
 
-- **Sendspin Protocol**: Native Music Assistant integration via SendSpin.SDK
+- **Sendspin Protocol**: Requires Music Assistant 2.10.7 or later. [Read the upgrade notes](multiroom-audio/CHANGELOG.md) before updating.
 - **Unlimited Players**: Create as many audio zones as you have outputs
 - **Individual Volume Control**: Adjust each zone independently
 - **Real-time Monitoring**: SignalR-based live status updates
@@ -57,20 +57,19 @@ This project enables you to run a single centralized server (like a NAS, Raspber
 - **Health Monitoring**: Built-in container health checks at `/api/health`
 - **Logging**: Comprehensive logging for troubleshooting
 - **Home Assistant**: Native add-on for HAOS
-- **12V Trigger Control**: Automatic amplifier power via USB relay boards
+- **12V Trigger Control**: Automatic amplifier power via USB relays, Raspberry Pi GPIO or MQTT
 
 
 ### Audio Support
 
-- **USB DACs**: Automatic detection via PortAudio
+- **USB DACs**: Automatic detection via PulseAudio
 - **Built-in Audio**: Support for motherboard audio outputs
 - **HDMI Audio**: Multi-channel HDMI audio output support
-- **Virtual Devices**: Null devices for testing, software defined ALSA devices
+- **Virtual Devices**: Remap channels or combine PulseAudio outputs with Custom Sinks
 
 ### Hardware Control
 
-- **12V Triggers**: Automatic amplifier power control via USB relay boards
-- Supports FTDI, USB HID, and Modbus (CH340) relay boards
+- **12V Triggers**: FTDI, USB HID, Modbus and LCUS USB boards, local Raspberry Pi GPIO and virtual MQTT boards
 - See [12V Trigger Guide](docs/12V-TRIGGERS.md) for setup
 
 
@@ -114,7 +113,6 @@ services:
     volumes:
       - ./config:/app/config
       - ./logs:/app/logs
-      # - /etc/asound.conf:/etc/asound.conf:ro  # Optional: custom ALSA config
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8096/api/health"]
       interval: 30s
@@ -143,7 +141,7 @@ Navigate to `http://your-host-ip:8096`
 
 1. Click **"Add Player"**
 2. **Name**: Enter a descriptive name (e.g., "Living Room", "Kitchen")
-3. **Audio Device**: Select from auto-detected PortAudio devices
+3. **Audio Device**: Select from detected PulseAudio outputs
 4. Click **"Create Player"**
 
 ### Step 4: Start Playing
@@ -168,7 +166,7 @@ See [HAOS Add-on Guide](docs/HAOS_ADDON_GUIDE.md) for detailed instructions.
 
 | Variable      | Default       | Description                                     |
 | ------------- | ------------- | ----------------------------------------------- |
-| `WEB_PORT`    | `8096`        | Web interface port                              |
+| `WEB_PORT`    | `8096`        | Docker web port; assigned by Supervisor on HAOS |
 | `LOG_LEVEL`   | `info`        | Logging verbosity (debug, info, warning, error) |
 | `CONFIG_PATH` | `/app/config` | Configuration directory                         |
 | `LOG_PATH`    | `/app/logs`   | Log directory                                   |
@@ -179,7 +177,6 @@ See [HAOS Add-on Guide](docs/HAOS_ADDON_GUIDE.md) for detailed instructions.
 volumes:
   - ./config:/app/config               # Player configurations
   - ./logs:/app/logs                   # Application logs
-  - /etc/asound.conf:/etc/asound.conf  # Required only if you need to access software defined devices 
 ```
 
 ### Audio Device Access
@@ -189,25 +186,7 @@ devices:
   - /dev/snd:/dev/snd    # All audio devices (Linux)
 ```
 
-### Custom ALSA Configuration
-
-If you have custom ALSA configurations (virtual devices, software mixing, multi-channel routing, etc.), mount your `asound.conf` file to make those devices available inside the container:
-
-```yaml
-volumes:
-  - ./config:/app/config
-  - ./logs:/app/logs
-  - /etc/asound.conf:/etc/asound.conf:ro   # Custom ALSA config
-```
-
-This is useful for:
-
-- **Software mixing** (dmix) - Share audio devices between applications
-- **Virtual devices** - Custom device aliases and routing
-- **Multi-channel audio** - Configure surround sound or multi-output setups
-- **Hardware-specific settings** - Device-specific sample rates, formats, or buffer sizes
-
-Your custom ALSA devices will appear in the device list after the container restarts.
+Players list PulseAudio sinks, not raw ALSA devices. Mounting `asound.conf` alone does not create a sink. Use **Custom Sinks** to remap channels or combine outputs.
 
 ## REST API
 
@@ -278,8 +257,8 @@ ls -la /dev/snd/
 | Component         | Technology                    |
 | ----------------- | ----------------------------- |
 | Runtime           | .NET 11.0 / ASP.NET Core       |
-| Audio Protocol    | Sendspin via SendSpin.SDK 2.0 |
-| Audio Output      | PortAudio via PortAudioSharp2 |
+| Audio Protocol    | Sendspin via SendSpin.SDK 10.1.0 |
+| Audio Output      | PulseAudio                    |
 | Real-time Updates | SignalR                       |
 | Configuration     | YAML via YamlDotNet           |
 | API Documentation | Swagger/OpenAPI               |
@@ -292,7 +271,7 @@ ls -la /dev/snd/
 
 - **[SendSpin.SDK](https://github.com/Sendspin/spec)** - Sendspin protocol implementation
 - **[Music Assistant](https://music-assistant.io/)** - Modern music library management and multi-room audio platform
-- **[PortAudio](http://www.portaudio.com/)** - Cross-platform audio I/O library
+- **[PulseAudio](https://www.freedesktop.org/wiki/Software/PulseAudio/)** - Audio input and output
 
 For detailed license information, see [LICENSES.md](LICENSES.md).
 

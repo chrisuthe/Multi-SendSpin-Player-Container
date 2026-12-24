@@ -1,5 +1,7 @@
 # Main vs Dev Branch Comparison
 
+> Historical sync investigation. Current Docker and Home Assistant builds both use PulseAudio.
+
 ## Summary
 
 | Aspect | Main Branch | Dev Branch |
