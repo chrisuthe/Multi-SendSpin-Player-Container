@@ -1,10 +1,12 @@
 # Multi-Room Audio (Dev)
 
 <!-- VERSION_INFO_START -->
-## Development Build: sha-bc90340
+## Development Build: sha-938989f
 
 **Current Dev Build Changes** (recent)
 
+- docs: prepare release notes and fix dev build ordering (#323)
+- feat: add line-in sources that stream to Music Assistant (#322)
 - feat: add local GPIO relay boards for Raspberry Pi (#321)
 - feat: log playback start-up stages (#320)
 - feat!: migrate to SendSpin.SDK 10.1 with persistent player identities (#318)
@@ -13,8 +15,6 @@
 - feat: add per-channel on-delay to 12V triggers (#316)
 - test: cover the UI helpers and remap forms in CI (#317)
 - fix: stop the HAOS add-on claiming port 8096 (#312)
-- feat: identify FTDI relay boards by serial number (#314)
-- fix: keep trigger off-delay values readable (#311)
 
 > WARNING: This is a development build. For stable releases, use the stable add-on.
 <!-- VERSION_INFO_END -->
