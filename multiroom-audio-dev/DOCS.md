@@ -1,10 +1,12 @@
 # Multi-Room Audio (Dev)
 
 <!-- VERSION_INFO_START -->
-## Development Build: sha-7c9f0f3
+## Development Build: sha-460ba4e
 
 **Current Dev Build Changes** (recent)
 
+- fix: keep routine SDK clock corrections out of default logs (#326)
+- chore(deps): bump actions/setup-node from 6 to 7 (#325)
 - docs: prepare release notes and fix dev build ordering (#323)
 - feat: add line-in sources that stream to Music Assistant (#322)
 - feat: add local GPIO relay boards for Raspberry Pi (#321)
@@ -13,8 +15,6 @@
 - feat: create the stereo remap sinks for a multichannel card in one step (#319)
 - feat: default to PCM up to 192 kHz and surface the audio format setting (#315)
 - feat: add per-channel on-delay to 12V triggers (#316)
-- test: cover the UI helpers and remap forms in CI (#317)
-- fix: stop the HAOS add-on claiming port 8096 (#312)
 
 > WARNING: This is a development build. For stable releases, use the stable add-on.
 <!-- VERSION_INFO_END -->
