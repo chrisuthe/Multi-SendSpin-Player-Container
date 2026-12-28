@@ -1,3 +1,5 @@
+using Sendspin.SDK.Synchronization;
+
 namespace MultiRoomAudio.Utilities;
 
 /// <summary>
@@ -35,6 +37,15 @@ public sealed class PrefixedLogger<T> : ILogger<T>
         Exception? exception,
         Func<TState, Exception?, string> formatter)
     {
+        // SDK 10.1.0 reports routine filter corrections alongside genuine timing warnings.
+        if (typeof(T) == typeof(KalmanClockSynchronizer) && logLevel == LogLevel.Warning &&
+            state is IReadOnlyList<KeyValuePair<string, object?>> { Count: > 0 } fields &&
+            fields[^1] is { Key: "{OriginalFormat}", Value: string template } &&
+            template.StartsWith("⚡ Adaptive forgetting triggered (#{Count}):", StringComparison.Ordinal))
+        {
+            logLevel = LogLevel.Debug;
+        }
+
         if (!IsEnabled(logLevel))
             return;
 

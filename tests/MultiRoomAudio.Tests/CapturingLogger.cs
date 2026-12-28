@@ -12,7 +12,9 @@ internal sealed class CapturingLogger<T> : ILogger<T>
 
     public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
 
-    public bool IsEnabled(LogLevel logLevel) => true;
+    public LogLevel MinimumLevel { get; init; } = LogLevel.Trace;
+
+    public bool IsEnabled(LogLevel logLevel) => logLevel >= MinimumLevel;
 
     public void Log<TState>(
         LogLevel logLevel,
